@@ -1,0 +1,25 @@
+{
+  "name": "HydroBlast — Marine Dry-Dock Power Washing",
+  "short_name": "HydroBlast",
+  "description": "Hyperrealistic 3D marine dry-dock power washing simulator with GPU fluid-film dirt physics and high-pressure water spray.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1622",
+  "theme_color": "#0b1622",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

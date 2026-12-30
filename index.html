@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="HydroBlast" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b1622" />
+  <title>HydroBlast — Marine Dry-Dock Power Washing</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2338bdf8' d='M16 3C16 3 6 14.5 6 21a10 10 0 0 0 20 0C26 14.5 16 3 16 3z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="canvas-container" aria-label="Dry-dock 3D power washing viewport"></div>
+
+  <!-- Custom dynamic aim reticle reflecting nozzle fan geometry & orientation -->
+  <div id="reticle" aria-hidden="true">
+    <div id="reticle-bar"></div>
+    <div id="reticle-dot"></div>
+  </div>
+
+  <!-- HUD Overlay -->
+  <div id="hud">
+    <!-- Top Left: Job Progress & Sub-part Checklist -->
+    <section class="hud-panel hud-top-left" aria-label="Job progress">
+      <div class="job-header">
+        <div>
+          <div class="job-kicker" id="job-subtitle">24ft Coastal Sport Boat</div>
+          <h1 class="job-title" id="job-title">The Barnacle Queen</h1>
+        </div>
+        <div class="clean-badge">
+          <span id="overall-pct">0.0%</span>
+          <small>CLEAN</small>
+        </div>
+      </div>
+
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overall-bar-wrap">
+        <div class="progress-fill" id="overall-bar"></div>
+      </div>
+
+      <div class="parts-list" id="parts-list"></div>
+    </section>
+
+    <!-- Top Right: Bank, Equipment Status & Action Buttons -->
+    <section class="hud-panel hud-top-right" aria-label="Bank and controls">
+      <div class="bank-row">
+        <div class="cash-display">
+          <span class="cash-label">BALANCE</span>
+          <span class="cash-amount" id="cash-display">$0</span>
+        </div>
+        <div class="rig-chip">
+          <span id="washer-name">HarborCraft 1800</span>
+          <strong id="washer-psi">1,800 PSI · 1.8 GPM</strong>
+        </div>
+      </div>
+
+      <div class="action-buttons">
+        <button type="button" class="hud-btn btn-accent" id="btn-shop" title="Equipment Shop (B)">
+          <span>Shop</span><kbd>B</kbd>
+        </button>
+        <button type="button" class="hud-btn" id="btn-jobs" title="Dry-Dock Job Board (J)">
+          <span>Jobs</span><kbd>J</kbd>
+        </button>
+        <button type="button" class="hud-btn" id="btn-vision" title="Pulse Dirt Vision (Tab)">
+          <span>Scan Dirt</span><kbd>Tab</kbd>
+        </button>
+        <button type="button" class="hud-btn" id="btn-fps" title="Toggle First-Person Look (F)">
+          <span id="fps-btn-label">FPS Aim</span><kbd>F</kbd>
+        </button>
+        <button type="button" class="hud-btn btn-icon" id="btn-mute" aria-label="Toggle Sound" title="Mute / Unmute (M)">
+          <span id="mute-icon">🔊</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Floating Part Completion / Cash Toast Stack -->
+    <div id="toast-stack" aria-live="polite"></div>
+
+    <!-- Bottom Left: FPS Profiler & Time-Scale Simulation Debugger -->
+    <aside class="hud-panel hud-debug" id="debug-panel" aria-label="Performance debugger and simulation speed">
+      <div class="dbg-header">
+        <div class="dbg-title-row">
+          <span class="dbg-fps-num good" id="dbg-fps">60 FPS</span>
+          <span class="dbg-ms" id="dbg-ms">16.6 ms</span>
+        </div>
+        <button type="button" class="dbg-toggle" id="btn-debug-toggle" aria-expanded="true" title="Toggle Debugger Details (P)">▾</button>
+      </div>
+
+      <div class="dbg-body" id="dbg-body">
+        <canvas id="dbg-sparkline" width="224" height="38" aria-hidden="true"></canvas>
+
+        <div class="dbg-stats-grid">
+          <div class="dbg-stat"><span>1% Low</span><strong id="dbg-low-fps">60</strong></div>
+          <div class="dbg-stat"><span>Calls</span><strong id="dbg-calls">0</strong></div>
+          <div class="dbg-stat"><span>Tris</span><strong id="dbg-tris">0</strong></div>
+          <div class="dbg-stat"><span>Drops</span><strong id="dbg-drops">0</strong></div>
+          <div class="dbg-stat"><span>Mist</span><strong id="dbg-mist">0</strong></div>
+        </div>
+
+        <div class="dbg-speed-block">
+          <div class="dbg-speed-header">
+            <span>SIM SPEED</span>
+            <strong id="dbg-speed-label" data-mode="realtime">1.0× · REALTIME</strong>
+          </div>
+          <div class="dbg-presets" id="dbg-speed-presets"></div>
+          <input type="range" id="dbg-speed-slider" class="dbg-slider" min="0" max="5" step="0.05" value="1" aria-label="Simulation speed multiplier" />
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom Center: Nozzle Rack & Real-Time Hydraulic Pressure Gauge -->
+    <section class="hud-bottom" aria-label="Nozzle selector and hydraulic readout">
+      <div class="pressure-strip">
+        <div class="pressure-meta">
+          <span id="target-surface-label">Aim at hull — Hold Left-Click to Wash</span>
+          <span id="impact-psi-readout">0 PSI Impact</span>
+        </div>
+        <div class="pressure-track">
+          <div class="pressure-fill" id="impact-psi-bar"></div>
+        </div>
+      </div>
+
+      <div class="nozzle-rack-row">
+        <div class="nozzle-rack" id="nozzle-rack" role="radiogroup" aria-label="Nozzle selection"></div>
+        <button type="button" class="orient-btn" id="btn-orient" title="Rotate Flat Fan 90° (R)">
+          <span class="orient-icon" id="orient-icon">━</span>
+          <span id="orient-label">HORIZ</span>
+          <kbd>R</kbd>
+        </button>
+      </div>
+
+      <div class="controls-hint">
+        <span><kbd>LMB</kbd> Spray</span>
+        <span><kbd>RMB Drag</kbd> / <kbd>Q E</kbd> Look</span>
+        <span><kbd>WASD</kbd> Walk</span>
+        <span><kbd>Space</kbd> / <kbd>C</kbd> Up / Crouch</span>
+        <span><kbd>[ ]</kbd> Slow / Fast</span>
+        <span><kbd>P</kbd> Debug</span>
+      </div>
+    </section>
+
+    <!-- iPhone / Touch Device Controls Overlay (auto-shown on touch screens) -->
+    <div id="touch-controls" aria-label="Touch movement and camera controls">
+      <div class="touch-dpad">
+        <button type="button" class="touch-btn dpad-up" data-move="forward" aria-label="Walk forward">▲</button>
+        <button type="button" class="touch-btn dpad-left" data-move="left" aria-label="Strafe left">◀</button>
+        <button type="button" class="touch-btn dpad-right" data-move="right" aria-label="Strafe right">▶</button>
+        <button type="button" class="touch-btn dpad-down" data-move="back" aria-label="Walk backward">▼</button>
+      </div>
+      <div class="touch-right-pad">
+        <button type="button" class="touch-btn touch-mode-btn active" id="btn-touch-mode" aria-label="Toggle Spray or Look touch mode">💦 Spray</button>
+        <div class="touch-elev-row">
+          <button type="button" class="touch-btn" data-move="up" aria-label="Step up">↑ Up</button>
+          <button type="button" class="touch-btn" data-move="down" aria-label="Crouch low">↓ Low</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Native Accessible Equipment Shop Modal Dialog (Modern Web Guidance) -->
+  <dialog id="shop-dialog" closedby="any" aria-labelledby="shop-title">
+    <div class="modal-shell">
+      <header class="modal-header">
+        <div>
+          <span class="modal-kicker">DRY-DOCK SUPPLY</span>
+          <h1 id="shop-title">Marine Pressure Washers &amp; Attachments</h1>
+        </div>
+        <div class="modal-header-right">
+          <span class="modal-cash" id="shop-cash">$0</span>
+          <form method="dialog">
+            <button type="submit" class="modal-close" aria-label="Close shop">✕</button>
+          </form>
+        </div>
+      </header>
+      <div class="modal-body">
+        <h2 class="section-heading">Pressure Washers</h2>
+        <div class="shop-grid" id="shop-washers"></div>
+        <h2 class="section-heading">Specialized Nozzles &amp; Rig Upgrades</h2>
+        <div class="shop-grid" id="shop-upgrades"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Accessible Job Board Modal Dialog -->
+  <dialog id="jobs-dialog" closedby="any" aria-labelledby="jobs-title">
+    <div class="modal-shell">
+      <header class="modal-header">
+        <div>
+          <span class="modal-kicker">HARBOR DISPATCH</span>
+          <h1 id="jobs-title">Dry-Dock Cleaning Contracts</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="modal-close" aria-label="Close job board">✕</button>
+        </form>
+      </header>
+      <div class="modal-body">
+        <div class="jobs-grid" id="jobs-list"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Job Completed Celebration Modal Dialog -->
+  <dialog id="complete-dialog" closedby="any" aria-labelledby="complete-title">
+    <div class="modal-shell modal-complete">
+      <div class="complete-badge">100% SPOTLESS</div>
+      <h1 id="complete-title">Contract Complete!</h1>
+      <p id="complete-desc" class="complete-desc">The hull gleams like showroom gelcoat.</p>
+      <div class="complete-payout-card">
+        <span>CONTRACT PAYOUT</span>
+        <strong id="complete-payout">+$320</strong>
+      </div>
+      <div class="complete-actions">
+        <button type="button" class="hud-btn btn-accent" id="btn-complete-shop" autofocus>Upgrade Washer</button>
+        <button type="button" class="hud-btn btn-primary" id="btn-complete-next">Next Contract</button>
+        <form method="dialog">
+          <button type="submit" class="hud-btn">Admire Boat</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Loading Veil -->
+  <div id="loading-veil">
+    <div class="loader-card">
+      <div class="loader-spinner"></div>
+      <div id="loading-text">Hauling vessel onto dry-dock stands…</div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
