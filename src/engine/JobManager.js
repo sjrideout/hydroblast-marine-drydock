@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createDracoGLTFLoader } from './createGltfLoader.js';
 import { createWashableMaterial } from './WashableMaterial.js';
 
 /**
@@ -12,7 +12,7 @@ export class JobManager {
     this.scene = scene;
     this.dirtSim = dirtSim;
     this.sharedUniforms = sharedUniforms;
-    this.gltfLoader = new GLTFLoader();
+    this.gltfLoader = createDracoGLTFLoader();
 
     this.activeGroup = null;
     this.raycastTargets = [];

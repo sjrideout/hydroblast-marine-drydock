@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createDracoGLTFLoader } from './createGltfLoader.js';
 
 /**
  * Photorealistic Coastal Dry-Dock Boatyard Environment
@@ -979,7 +979,7 @@ export class DryDockEnvironment {
   }
 
   _buildDockProps() {
-    const gltfLoader = new GLTFLoader();
+    const gltfLoader = createDracoGLTFLoader();
 
     // 1. Real CC0 Harbor Mooring Bollards
     gltfLoader.load(

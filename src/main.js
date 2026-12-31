@@ -1251,3 +1251,9 @@ const _negSpray = new THREE.Vector3();
 const _hitNormal = new THREE.Vector3();
 
 new HydroBlastGame();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
