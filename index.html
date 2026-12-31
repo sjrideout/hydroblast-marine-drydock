@@ -16,6 +16,7 @@
 </head>
 <body>
   <div id="canvas-container" aria-label="Dry-dock 3D power washing viewport"></div>
+  <canvas id="lens-fx" aria-hidden="true"></canvas>
 
   <!-- Custom dynamic aim reticle reflecting nozzle fan geometry & orientation -->
   <div id="reticle" aria-hidden="true">
@@ -23,14 +24,17 @@
     <div id="reticle-dot"></div>
   </div>
 
+  <!-- Zen Restore Pill (visible only in Zen Mode) -->
+  <button type="button" id="btn-zen-exit" class="hud-btn zen-exit-pill" title="Exit Zen Mode (Z)">Show HUD</button>
+
   <!-- HUD Overlay -->
   <div id="hud">
     <!-- Top Left: Job Progress & Sub-part Checklist -->
     <section class="hud-panel hud-top-left" aria-label="Job progress">
       <div class="job-header">
         <div>
-          <div class="job-kicker" id="job-subtitle">24ft Coastal Sport Boat</div>
-          <h1 class="job-title" id="job-title">The Barnacle Queen</h1>
+          <div class="job-kicker" id="job-subtitle">Haul-Out on Boat Trailer</div>
+          <h1 class="job-title" id="job-title">Center Console Fishing Boat</h1>
         </div>
         <div class="clean-badge">
           <span id="overall-pct">0.0%</span>
@@ -40,6 +44,11 @@
 
       <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overall-bar-wrap">
         <div class="progress-fill" id="overall-bar"></div>
+      </div>
+
+      <div class="flow-row">
+        <span class="flow-pill" id="flow-pill">1.0× FLOW</span>
+        <button type="button" class="mini-link" id="btn-compare" title="Before / After Photo Comparison">📷 Before / After</button>
       </div>
 
       <div class="parts-list" id="parts-list"></div>
@@ -66,10 +75,19 @@
           <span>Jobs</span><kbd>J</kbd>
         </button>
         <button type="button" class="hud-btn" id="btn-vision" title="Pulse Dirt Vision (Tab)">
-          <span>Scan Dirt</span><kbd>Tab</kbd>
+          <span>Scan</span><kbd>Tab</kbd>
+        </button>
+        <button type="button" class="hud-btn" id="btn-view" title="Cycle Quick Camera Vantage (V)">
+          <span id="view-btn-label">View</span><kbd>V</kbd>
+        </button>
+        <button type="button" class="hud-btn" id="btn-lighting" title="Cycle Time of Day Lighting (L)">
+          <span id="lighting-btn-label">☀ Day</span><kbd>L</kbd>
         </button>
         <button type="button" class="hud-btn" id="btn-fps" title="Toggle First-Person Look (F)">
-          <span id="fps-btn-label">FPS Aim</span><kbd>F</kbd>
+          <span id="fps-btn-label">FPS</span><kbd>F</kbd>
+        </button>
+        <button type="button" class="hud-btn btn-icon" id="btn-zen" aria-label="Toggle Minimalist Zen HUD" title="Zen Mode (Z)">
+          <span>👁</span>
         </button>
         <button type="button" class="hud-btn btn-icon" id="btn-mute" aria-label="Toggle Sound" title="Mute / Unmute (M)">
           <span id="mute-icon">🔊</span>
@@ -138,9 +156,10 @@
         <span><kbd>RMB Drag</kbd> / <kbd>Q E</kbd> Look</span>
         <span><kbd>T G</kbd> Tilt</span>
         <span><kbd>WASD</kbd> Walk</span>
-        <span><kbd>Space</kbd> / <kbd>C</kbd> Up / Crouch</span>
-        <span><kbd>[ ]</kbd> Slow / Fast</span>
-        <span><kbd>P</kbd> Debug</span>
+        <span><kbd>V</kbd> View</span>
+        <span><kbd>L</kbd> Sky</span>
+        <span><kbd>Z</kbd> Zen</span>
+        <span><kbd>[ ]</kbd> Speed</span>
       </div>
     </section>
 
@@ -172,7 +191,7 @@
     </div>
   </div>
 
-  <!-- Native Accessible Equipment Shop Modal Dialog (Modern Web Guidance) -->
+  <!-- Native Accessible Equipment Shop Modal Dialog -->
   <dialog id="shop-dialog" closedby="any" aria-labelledby="shop-title">
     <div class="modal-shell">
       <header class="modal-header">
@@ -201,15 +220,45 @@
     <div class="modal-shell">
       <header class="modal-header">
         <div>
-          <span class="modal-kicker">HARBOR DISPATCH</span>
-          <h1 id="jobs-title">Dry-Dock Cleaning Contracts</h1>
+          <span class="modal-kicker">DISPATCH BOARD</span>
+          <h1 id="jobs-title">Power Washing Contracts — Boats, Cars, Houses, Pavement, Statues &amp; Pools</h1>
         </div>
         <form method="dialog">
           <button type="submit" class="modal-close" aria-label="Close job board">✕</button>
         </form>
       </header>
       <div class="modal-body">
+        <div class="jobs-filters" id="jobs-filters" role="tablist" aria-label="Contract categories"></div>
         <div class="jobs-grid" id="jobs-list"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Interactive Before / After Photo Comparison Modal Dialog -->
+  <dialog id="compare-dialog" closedby="any" aria-labelledby="compare-title">
+    <div class="modal-shell">
+      <header class="modal-header">
+        <div>
+          <span class="modal-kicker">SHIPYARD RESTORATION LOG</span>
+          <h1 id="compare-title">Before &amp; After Inspection</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="modal-close" aria-label="Close comparison">✕</button>
+        </form>
+      </header>
+      <div class="modal-body">
+        <div class="compare-stage" id="compare-stage">
+          <img id="compare-after-img" alt="Current vessel after washing" />
+          <div class="compare-before-clip" id="compare-before-clip">
+            <img id="compare-before-img" alt="Vessel before washing" />
+          </div>
+          <div class="compare-divider" id="compare-divider">
+            <div class="compare-handle">◀ ▶</div>
+          </div>
+          <span class="compare-tag tag-before">BEFORE</span>
+          <span class="compare-tag tag-after">AFTER</span>
+        </div>
+        <input type="range" id="compare-slider" class="compare-range" min="0" max="100" value="50" aria-label="Before and after split slider" />
       </div>
     </div>
   </dialog>
@@ -222,13 +271,14 @@
       <p id="complete-desc" class="complete-desc">The hull gleams like showroom gelcoat.</p>
       <div class="complete-payout-card">
         <span>CONTRACT PAYOUT</span>
-        <strong id="complete-payout">+$320</strong>
+        <strong id="complete-payout">+$360</strong>
       </div>
       <div class="complete-actions">
+        <button type="button" class="hud-btn" id="btn-complete-compare">📷 Before / After</button>
         <button type="button" class="hud-btn btn-accent" id="btn-complete-shop" autofocus>Upgrade Washer</button>
         <button type="button" class="hud-btn btn-primary" id="btn-complete-next">Next Contract</button>
         <form method="dialog">
-          <button type="submit" class="hud-btn">Admire Boat</button>
+          <button type="submit" class="hud-btn">Admire Vessel</button>
         </form>
       </div>
     </div>

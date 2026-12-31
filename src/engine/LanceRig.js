@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 
 /**
- * First-Person / Aim-Tracked 3D Pressure Washer Lance Rig
- * Smoothly aims from lower-right camera anchor straight at the active 3D spray target,
- * with live PSI recoil, hydraulic vibration, trigger pull, and swappable nozzle tips.
+ * Multi-Tier High-Detail 3D Pressure Washer Lance Rig + Live Dynamic Catenary Hose
+ * - Visually upgrades across all 4 washer tiers (HarborCraft -> HydroMax -> AquaForce -> Poseidon Dual-Barrel)
+ * - Live analog PSI pressure gauge dial mounted on the gun with real animated needle
+ * - Visually spinning Rotary Turbo cone head & translucent Bio-Foam soap bottle
+ * - Dynamic 3D high-pressure black hose flexing from the CC0 dockside pump unit right into your gun handle!
  */
 export class LanceRig {
   constructor(scene) {
@@ -14,119 +16,240 @@ export class LanceRig {
     this.pivot = new THREE.Group();
     this.root.add(this.pivot);
 
-    // Materials
-    this.bodyMat = new THREE.MeshStandardMaterial({
+    // PBR Materials
+    this.bodyMat = new THREE.MeshPhysicalMaterial({
       color: 0xd97706,
-      roughness: 0.36,
-      metalness: 0.15
+      roughness: 0.30,
+      metalness: 0.22,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.18
     });
-    const gripMat = new THREE.MeshStandardMaterial({ color: 0x1c2128, roughness: 0.82, metalness: 0.08 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xd8e0e8, roughness: 0.22, metalness: 0.92 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a246, roughness: 0.26, metalness: 0.9 });
-    this.tipMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.2 });
+    const darkPolymerMat = new THREE.MeshStandardMaterial({ color: 0x181e26, roughness: 0.78, metalness: 0.12 });
+    const rubberGripMat = new THREE.MeshStandardMaterial({ color: 0x11151b, roughness: 0.92, metalness: 0.05 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xdde5ee, roughness: 0.18, metalness: 0.94 });
+    const carbonMat = new THREE.MeshStandardMaterial({ color: 0x222933, roughness: 0.32, metalness: 0.65 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a246, roughness: 0.24, metalness: 0.92 });
+    this.tipMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.30, metalness: 0.25 });
 
-    // Gun handle & housing (points down -Z)
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.09, 0.26), this.bodyMat);
-    housing.position.set(0, 0, 0.02);
-    this.pivot.add(housing);
+    // Sculpted ergonomic receiver body
+    const upperBody = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.072, 0.26), this.bodyMat);
+    upperBody.position.set(0, 0.012, 0.02);
+    this.pivot.add(upperBody);
 
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.15, 0.075), gripMat);
-    grip.position.set(0, -0.095, 0.07);
+    const lowerShroud = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.044, 0.22), darkPolymerMat);
+    lowerShroud.position.set(0, -0.028, 0.01);
+    this.pivot.add(lowerShroud);
+
+    // Textured ergonomic pistol grip
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.148, 0.072), rubberGripMat);
+    grip.position.set(0, -0.095, 0.075);
     grip.rotation.x = 0.28;
     this.pivot.add(grip);
 
-    // Trigger lever
-    this.trigger = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.062, 0.022), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 }));
-    this.trigger.position.set(0, -0.065, -0.01);
+    // Brass swivel hose fitting at base of pistol grip
+    const swivel = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.04, 14), brassMat);
+    swivel.position.set(0, -0.17, 0.095);
+    swivel.rotation.x = 0.28;
+    this.pivot.add(swivel);
+
+    this.hoseAnchor = new THREE.Object3D();
+    this.hoseAnchor.position.set(0, -0.19, 0.102);
+    this.pivot.add(this.hoseAnchor);
+
+    // Trigger lever + safety guard
+    this.trigger = new THREE.Mesh(
+      new THREE.BoxGeometry(0.020, 0.062, 0.020),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+    );
+    this.trigger.position.set(0, -0.065, -0.012);
     this.trigger.rotation.x = -0.25;
     this.pivot.add(this.trigger);
 
-    // Trigger guard
-    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.007, 8, 16, Math.PI), gripMat);
-    guard.position.set(0, -0.075, -0.005);
+    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.007, 8, 16, Math.PI), darkPolymerMat);
+    guard.position.set(0, -0.074, -0.005);
     guard.rotation.y = Math.PI / 2;
     guard.rotation.z = Math.PI;
     this.pivot.add(guard);
 
-    // High-pressure stainless steel lance barrel
-    const barrelGeo = new THREE.CylinderGeometry(0.011, 0.013, 0.62, 16);
+    // Live Analog PSI Pressure Gauge mounted right atop the receiver!
+    const gaugeGroup = new THREE.Group();
+    gaugeGroup.position.set(0, 0.064, -0.03);
+    gaugeGroup.rotation.x = -0.45; // Angled cleanly toward the player's eyes!
+
+    const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.029, 0.018, 20), brassMat);
+    bezel.rotation.x = Math.PI / 2;
+    gaugeGroup.add(bezel);
+
+    const dialFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.023, 20),
+      new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+    );
+    dialFace.position.z = 0.0095;
+    gaugeGroup.add(dialFace);
+
+    // Red PSI danger arc + animated pressure needle
+    this.needlePivot = new THREE.Group();
+    this.needlePivot.position.z = 0.011;
+    const needle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.003, 0.018, 0.002),
+      new THREE.MeshBasicMaterial({ color: 0xdc2626 })
+    );
+    needle.position.y = 0.007;
+    this.needlePivot.add(needle);
+    this.needlePivot.rotation.z = 1.9; // Zero PSI rest position (left-bottom)
+    gaugeGroup.add(this.needlePivot);
+    this.pivot.add(gaugeGroup);
+
+    // Primary high-pressure stainless / carbon lance barrel
+    const barrelGeo = new THREE.CylinderGeometry(0.010, 0.012, 0.64, 16);
     barrelGeo.rotateX(Math.PI / 2);
     this.barrel = new THREE.Mesh(barrelGeo, steelMat);
-    this.barrel.position.set(0, 0.012, -0.40);
+    this.barrel.position.set(0, 0.012, -0.41);
     this.pivot.add(this.barrel);
 
-    // Insulated rubber grip sleeve on wand
-    const sleeveGeo = new THREE.CylinderGeometry(0.019, 0.019, 0.19, 16);
-    sleeveGeo.rotateX(Math.PI / 2);
-    const sleeve = new THREE.Mesh(sleeveGeo, gripMat);
-    sleeve.position.set(0, 0.012, -0.24);
-    this.pivot.add(sleeve);
+    // Secondary under-barrel stabilizer / twin-lance tube (visible on Pro 3800 & Industrial 5200 tiers!)
+    const twinGeo = new THREE.CylinderGeometry(0.0075, 0.0085, 0.56, 12);
+    twinGeo.rotateX(Math.PI / 2);
+    this.twinBarrel = new THREE.Mesh(twinGeo, carbonMat);
+    this.twinBarrel.position.set(0, -0.016, -0.37);
+    this.twinBarrel.visible = false;
+    this.pivot.add(this.twinBarrel);
 
-    // Quick-connect brass coupler
-    const couplerGeo = new THREE.CylinderGeometry(0.019, 0.016, 0.048, 16);
+    // Ribbed ventilated heat-shield grip sleeve on wand
+    const sleeveGeo = new THREE.CylinderGeometry(0.020, 0.020, 0.21, 16);
+    sleeveGeo.rotateX(Math.PI / 2);
+    this.sleeve = new THREE.Mesh(sleeveGeo, rubberGripMat);
+    this.sleeve.position.set(0, 0.012, -0.25);
+    this.pivot.add(this.sleeve);
+
+    // Knurled brass quick-connect collar + collar ring
+    const couplerGeo = new THREE.CylinderGeometry(0.020, 0.016, 0.052, 16);
     couplerGeo.rotateX(Math.PI / 2);
     this.coupler = new THREE.Mesh(couplerGeo, brassMat);
-    this.coupler.position.set(0, 0.012, -0.71);
+    this.coupler.position.set(0, 0.012, -0.72);
     this.pivot.add(this.coupler);
 
-    // Interchangeable colored quick-connect nozzle tip
+    // Standard colored quick-connect fan nozzle tip
     const tipGeo = new THREE.ConeGeometry(0.018, 0.046, 16);
     tipGeo.rotateX(-Math.PI / 2);
     this.tipMesh = new THREE.Mesh(tipGeo, this.tipMat);
-    this.tipMesh.position.set(0, 0.012, -0.75);
+    this.tipMesh.position.set(0, 0.012, -0.76);
     this.pivot.add(this.tipMesh);
 
-    // Optional soap foam bottle hanging under coupler (shown only when Foam Cannon is selected)
-    const bottleMat = new THREE.MeshPhysicalMaterial({
-      color: 0xc4b5fd,
-      roughness: 0.2,
-      transmission: 0.45,
-      transparent: true,
-      opacity: 0.85
-    });
-    this.foamBottle = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.14, 16), bottleMat);
-    this.foamBottle.position.set(0, -0.075, -0.72);
-    this.foamBottle.visible = false;
-    this.pivot.add(this.foamBottle);
+    // Specialized Rotary Turbo Nozzle Housing (visible when Turbo nozzle is selected!)
+    this.turboHead = new THREE.Group();
+    this.turboHead.position.set(0, 0.012, -0.77);
+    const turboShell = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.024, 0.016, 0.072, 16).rotateX(Math.PI / 2),
+      darkPolymerMat
+    );
+    const turboRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.021, 0.004, 8, 18),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1, roughness: 0.25 })
+    );
+    turboRing.position.z = -0.028;
+    this.turboSpinner = new THREE.Mesh(
+      new THREE.BoxGeometry(0.028, 0.007, 0.012),
+      brassMat
+    );
+    this.turboSpinner.position.z = -0.036;
+    this.turboHead.add(turboShell, turboRing, this.turboSpinner);
+    this.turboHead.visible = false;
+    this.pivot.add(this.turboHead);
 
-    // Flexible black hose exit at bottom of grip
-    const hoseGeo = new THREE.CylinderGeometry(0.014, 0.016, 0.42, 10);
-    const hose = new THREE.Mesh(hoseGeo, gripMat);
-    hose.position.set(0, -0.34, 0.14);
-    hose.rotation.x = 0.24;
-    this.pivot.add(hose);
+    // Translucent Marine Bio-Foam Cannon Bottle with glowing lavender soap level!
+    this.foamAssembly = new THREE.Group();
+    this.foamAssembly.position.set(0, -0.078, -0.72);
+    const bottleGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.043, 0.048, 0.145, 18),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe9d5ff,
+        roughness: 0.15,
+        transmission: 0.52,
+        transparent: true,
+        opacity: 0.72,
+        clearcoat: 1.0
+      })
+    );
+    const soapLiquid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.043, 0.105, 16),
+      new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.25, metalness: 0.05 })
+    );
+    soapLiquid.position.y = -0.016;
+    const bottleCap = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.025, 14), brassMat);
+    bottleCap.position.y = 0.082;
+    this.foamAssembly.add(bottleGlass, soapLiquid, bottleCap);
+    this.foamAssembly.visible = false;
+    this.pivot.add(this.foamAssembly);
 
-    // Tip marker object to query exact nozzle world position
+    // Tip marker for exact world spray origin
     this.nozzleTip = new THREE.Object3D();
-    this.nozzleTip.position.set(0, 0.012, -0.775);
+    this.nozzleTip.position.set(0, 0.012, -0.79);
     this.pivot.add(this.nozzleTip);
+
+    // Dynamic Live 3D High-Pressure Hose connecting dockside pump cart -> handheld gun grip!
+    this._initDynamicHose();
 
     this.recoilOffset = 0;
     this.rollAngle = 0;
     this.targetRoll = 0;
     this.walkPhase = 0;
+    this.needleAngle = 1.9;
     this.currentAimTarget = new THREE.Vector3(0, 1.4, 0);
+    this.steelMat = steelMat;
+    this.carbonMat = carbonMat;
+  }
+
+  _initDynamicHose() {
+    this.hoseSegs = 22;
+    this.hosePoints = [];
+    for (let i = 0; i <= this.hoseSegs; i++) {
+      this.hosePoints.push(new THREE.Vector3(5, 0.1, 4));
+    }
+    this.hoseCurve = new THREE.CatmullRomCurve3(this.hosePoints);
+    const initGeo = new THREE.TubeGeometry(this.hoseCurve, 24, 0.016, 7, false);
+    const hoseMat = new THREE.MeshStandardMaterial({
+      color: 0x171c22,
+      roughness: 0.72,
+      metalness: 0.15
+    });
+    this.hoseMesh = new THREE.Mesh(initGeo, hoseMat);
+    this.hoseMesh.castShadow = true;
+    this.hoseMesh.receiveShadow = true;
+    this.hoseMesh.frustumCulled = false;
+    this.scene.add(this.hoseMesh);
+    this.hoseUpdateAccum = 0;
   }
 
   setWasherStyle(washer, hasExtension) {
     this.bodyMat.color.set(washer.bodyColor || '#d97706');
-    const lenScale = hasExtension ? 1.24 : 1.0;
+    const isProTier = washer.psi >= 3800;
+    const isCarbon = hasExtension || washer.psi >= 5200;
+
+    this.barrel.material = isCarbon ? this.carbonMat : this.steelMat;
+    this.twinBarrel.visible = isProTier;
+
+    const lenScale = hasExtension ? 1.24 : washer.psi >= 3800 ? 1.12 : 1.0;
     this.barrel.scale.set(1, 1, lenScale);
-    const tipZ = hasExtension ? -0.84 : -0.75;
+    this.twinBarrel.scale.set(1, 1, lenScale);
+
+    const tipZ = hasExtension ? -0.86 : washer.psi >= 3800 ? -0.80 : -0.76;
     this.coupler.position.z = tipZ + 0.04;
     this.tipMesh.position.z = tipZ;
-    this.foamBottle.position.z = tipZ + 0.03;
-    this.nozzleTip.position.z = tipZ - 0.025;
+    this.turboHead.position.z = tipZ - 0.01;
+    this.foamAssembly.position.z = tipZ + 0.035;
+    this.nozzleTip.position.z = tipZ - 0.032;
   }
 
   setNozzleStyle(nozzle, isVerticalFan) {
     this.tipMat.color.set(nozzle.color);
-    this.foamBottle.visible = Boolean(nozzle.isSoap);
+    this.tipMesh.visible = !nozzle.isTurbo;
+    this.turboHead.visible = Boolean(nozzle.isTurbo);
+    this.foamAssembly.visible = Boolean(nozzle.isSoap);
     this.targetRoll = isVerticalFan ? Math.PI / 2 : 0;
   }
 
-  update(dt, elapsedTime, camera, aimWorldPoint, isSpraying, washer, isMoving) {
-    // Anchor lance smoothly in camera's lower-right hand space
+  update(dt, simElapsed, camera, aimWorldPoint, isSpraying, washer, isMoving, pumpOutletWorld) {
     const right = _r.set(1, 0, 0).applyQuaternion(camera.quaternion);
     const up = _u.set(0, 1, 0).applyQuaternion(camera.quaternion);
     const forward = _f.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -134,10 +257,9 @@ export class LanceRig {
     if (isMoving) {
       this.walkPhase += dt * 7.5;
     }
-    const bobX = isMoving ? Math.cos(this.walkPhase) * 0.012 : Math.cos(elapsedTime * 1.3) * 0.003;
-    const bobY = isMoving ? Math.abs(Math.sin(this.walkPhase)) * 0.014 : Math.sin(elapsedTime * 1.8) * 0.004;
+    const bobX = isMoving ? Math.cos(this.walkPhase) * 0.012 : Math.cos(simElapsed * 1.3) * 0.003;
+    const bobY = isMoving ? Math.abs(Math.sin(this.walkPhase)) * 0.014 : Math.sin(simElapsed * 1.8) * 0.004;
 
-    // PSI recoil pushback + hydraulic pressure micro-shiver
     const targetRecoil = isSpraying ? 0.032 * washer.recoil : 0;
     this.recoilOffset += (targetRecoil - this.recoilOffset) * Math.min(1, dt * 18);
     const vib = isSpraying ? (Math.random() - 0.5) * 0.0032 * washer.recoil : 0;
@@ -149,19 +271,61 @@ export class LanceRig {
       .addScaledVector(up, -0.26 + bobY + vibY)
       .addScaledVector(forward, 0.62 - this.recoilOffset);
 
-    // Smoothly aim barrel at target point
     this.currentAimTarget.lerp(aimWorldPoint, Math.min(1, dt * 26));
     this.root.lookAt(this.currentAimTarget);
 
-    // Rotate fan tip smoothly on R orientation toggle
     this.rollAngle += (this.targetRoll - this.rollAngle) * Math.min(1, dt * 16);
     this.tipMesh.rotation.z = this.rollAngle;
 
-    // Pull trigger inward while spraying
+    if (this.turboHead.visible && isSpraying) {
+      this.turboSpinner.rotation.z += dt * 36.0;
+    }
+
+    // Live analog PSI pressure gauge needle snaps smoothly to active PSI!
+    const psiRatio = isSpraying ? Math.min(1.0, washer.psi / 5400) : 0.06;
+    const targetNeedle = 1.95 - psiRatio * 3.9 + (isSpraying ? (Math.random() - 0.5) * 0.08 : 0);
+    this.needleAngle += (targetNeedle - this.needleAngle) * Math.min(1, dt * 16);
+    this.needlePivot.rotation.z = this.needleAngle;
+
     const trigTarget = isSpraying ? 0.22 : -0.25;
     this.trigger.rotation.x += (trigTarget - this.trigger.rotation.x) * Math.min(1, dt * 24);
 
     this.root.updateMatrixWorld(true);
+
+    // Update dynamic flexible high-pressure hose (~24Hz to stay featherlight on CPU/GPU)
+    if (pumpOutletWorld) {
+      this.hoseUpdateAccum += dt;
+      if (this.hoseUpdateAccum >= 0.042) {
+        this.hoseUpdateAccum = 0;
+        this._updateHoseGeometry(pumpOutletWorld, isSpraying, simElapsed);
+      }
+    }
+  }
+
+  _updateHoseGeometry(pumpPos, isSpraying, simElapsed) {
+    const gunEnd = this.hoseAnchor.getWorldPosition(_hoseEnd);
+    const segs = this.hoseSegs;
+    const tautness = isSpraying ? 0.22 : 0.45; // Snaps slightly taut under hydraulic pressure!
+    const pulse = isSpraying ? Math.sin(simElapsed * 38.0) * 0.008 : 0;
+
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const p = this.hosePoints[i];
+      p.lerpVectors(pumpPos, gunEnd, t);
+
+      // Realistic heavy rubber hose drapes down onto the concrete slipway floor (y = 0.025)
+      const drapeWeight = Math.sin(t * Math.PI);
+      const naturalY = THREE.MathUtils.lerp(pumpPos.y, gunEnd.y, t) - drapeWeight * (1.55 + tautness * 0.65);
+      p.y = Math.max(0.024, naturalY);
+
+      // Gentle S-coil sweep along ground + hydraulic pressure tremor
+      p.x += Math.sin(t * Math.PI * 2.0) * 0.28 * drapeWeight + pulse * drapeWeight;
+      p.z += Math.cos(t * Math.PI) * 0.16 * drapeWeight;
+    }
+
+    const oldGeo = this.hoseMesh.geometry;
+    this.hoseMesh.geometry = new THREE.TubeGeometry(this.hoseCurve, 22, 0.015, 6, false);
+    oldGeo.dispose();
   }
 
   getNozzleWorldPosition(out = new THREE.Vector3()) {
@@ -172,3 +336,4 @@ export class LanceRig {
 const _r = new THREE.Vector3();
 const _u = new THREE.Vector3();
 const _f = new THREE.Vector3();
+const _hoseEnd = new THREE.Vector3();

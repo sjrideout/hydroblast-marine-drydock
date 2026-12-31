@@ -207,7 +207,13 @@ void main() {
   float r2 = dot(p, p);
   if (r2 > 1.0) discard;
 
-  if (vKind > 1.5) {
+  if (vKind > 2.5) {
+    // Chunky pale calcified barnacle shell chip popping off the hull!
+    float poly = max(abs(p.x) * 0.9 + abs(p.y) * 0.65, abs(p.y) * 0.95);
+    if (poly > 0.82) discard;
+    float shade = 0.72 + 0.35 * (1.0 - p.y);
+    gl_FragColor = vec4(vColor * shade, vAlpha);
+  } else if (vKind > 1.5) {
     // Organic sheared mud / algae fleck
     float mask = smoothstep(1.0, 0.35, r2);
     gl_FragColor = vec4(vColor, vAlpha * mask);
@@ -231,7 +237,7 @@ void main() {
 }
 `;
 
-// Volumetric backlit aerosol mist billboard shader
+// Volumetric backlit aerosol mist billboard shader with real anti-solar ~42° rainbow prism shimmer!
 const MIST_VERT = /* glsl */ `
 attribute float aSize;
 attribute float aAlpha;
@@ -256,6 +262,7 @@ void main() {
 const MIST_FRAG = /* glsl */ `
 precision highp float;
 uniform vec3 uSunDir;
+uniform vec3 uSunColor;
 uniform float uTime;
 varying float vAlpha;
 varying float vSeed;
@@ -277,13 +284,18 @@ float noise2(vec2 p) {
   );
 }
 
+// Smooth spectral rainbow palette for prism refraction inside fine sunlit mist
+vec3 rainbowSpectrum(float t) {
+  vec3 c = 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+  return c;
+}
+
 void main() {
   if (vAlpha <= 0.004) discard;
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float r2 = dot(p, p);
   if (r2 > 1.0) discard;
 
-  // Soft swirling aerosol cloud puff
   float ang = vSeed * 6.283 + uTime * 0.35;
   mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
   vec2 rp = rot * p;
@@ -291,12 +303,20 @@ void main() {
   float softDisc = pow(1.0 - r2, 1.85);
   float alpha = softDisc * (0.45 + 0.55 * cloud) * vAlpha;
 
-  // Forward sunlight scattering glow through atomized coastal mist
   vec3 viewDir = normalize(cameraPosition - vWorldPos);
-  float sunScatter = pow(max(0.0, dot(-viewDir, normalize(uSunDir))), 2.5);
-  vec3 mistCol = mix(vec3(0.84, 0.92, 0.97), vec3(1.0, 0.97, 0.90), 0.35 + sunScatter * 0.65);
+  vec3 sunD = normalize(uSunDir);
+  float sunScatter = pow(max(0.0, dot(-viewDir, sunD)), 2.5);
+  vec3 mistCol = mix(vec3(0.84, 0.92, 0.97), uSunColor, 0.32 + sunScatter * 0.62);
 
-  gl_FragColor = vec4(mistCol, clamp(alpha, 0.0, 0.42));
+  // Real physical rainbow angle: ~42° from anti-solar axis (dot(viewDir, sunD) ~ 0.65..0.82)
+  float antiSolarDot = dot(viewDir, sunD);
+  float bowBand = exp(-pow((antiSolarDot - 0.74) * 11.5, 2.0)) * smoothstep(0.12, 0.45, sunD.y);
+  if (bowBand > 0.01) {
+    float spectralT = clamp((antiSolarDot - 0.64) * 5.0 + p.y * 0.14, 0.0, 1.0);
+    mistCol = mix(mistCol, mistCol + rainbowSpectrum(spectralT) * 0.48, bowBand * 0.58);
+  }
+
+  gl_FragColor = vec4(mistCol, clamp(alpha, 0.0, 0.44));
 }
 `;
 
@@ -467,6 +487,7 @@ export class WaterSystem {
       fragmentShader: MIST_FRAG,
       uniforms: {
         uSunDir: { value: this.sunDir },
+        uSunColor: { value: new THREE.Vector3(1.0, 0.96, 0.88) },
         uTime: { value: 0 }
       },
       transparent: true,
@@ -478,6 +499,14 @@ export class WaterSystem {
     this.mistPoints.frustumCulled = false;
     this.mistPoints.renderOrder = 13;
     this.group.add(this.mistPoints);
+    this.puddleEvapAccum = 0;
+  }
+
+  setSunDirection(dir, sunColorRgb = [1.0, 0.96, 0.88]) {
+    this.sunDir.copy(dir).normalize();
+    this.jetMat.uniforms.uSunDir.value.copy(this.sunDir);
+    this.mistMat.uniforms.uSunDir.value.copy(this.sunDir);
+    this.mistMat.uniforms.uSunColor.value.setRGB(sunColorRgb[0], sunColorRgb[1], sunColorRgb[2]);
   }
 
   _initSlipwayWetness() {
@@ -739,21 +768,24 @@ export class WaterSystem {
         const kind = isSoap ? 1.0 : 0.0;
         const sz = isSoap ? (0.045 + Math.random() * 0.06) : (0.024 + Math.random() * 0.042);
         const life = 0.28 + Math.random() * 0.55;
+        // Dynamic dirty-to-clear wash water tint: murky olive-brown while stripping grime -> crystal glass water when clean!
+        const murky = (!isSoap && strippingDirt && Math.random() < 0.55);
         this._spawnDroplet(
           _spawnPos,
           _spawnVel,
           sz,
           life,
           kind,
-          isSoap ? 0.93 : 0.78,
-          isSoap ? 0.96 : 0.92,
-          1.0
+          isSoap ? 0.93 : murky ? 0.52 : 0.78,
+          isSoap ? 0.96 : murky ? 0.58 : 0.92,
+          isSoap ? 1.0  : murky ? 0.44 : 1.0
         );
       }
 
-      // Sheared dirty mud / green marine algae flecks bursting off when actively stripping grime!
+      // Sheared dirty mud / green marine algae flecks + calcified barnacle shell chips popping off!
       if (strippingDirt && !isSoap) {
         const fleckCount = Math.floor(8 * Math.min(dt * 60, 1.5));
+        const inBarnacleBand = hit.point.y <= (state.waterlineY ?? 1.4) + 0.28 && state.canPopBarnacles;
         for (let i = 0; i < fleckCount; i++) {
           const ang = Math.random() * Math.PI * 2;
           const speed = (1.2 + Math.random() * 3.1) * psiScale;
@@ -764,17 +796,31 @@ export class WaterSystem {
             .addScaledVector(tangentB, Math.sin(ang) * speed * 0.85);
           _spawnVel.y += 0.4 + Math.random() * 0.7;
 
-          const isAlgae = Math.random() > 0.45;
-          this._spawnDroplet(
-            _spawnPos,
-            _spawnVel,
-            0.028 + Math.random() * 0.038,
-            0.35 + Math.random() * 0.55,
-            2.0,
-            isAlgae ? 0.14 : 0.26,
-            isAlgae ? 0.26 : 0.22,
-            isAlgae ? 0.10 : 0.14
-          );
+          if (inBarnacleBand && Math.random() < 0.34) {
+            // Chunky pale calcified barnacle shell chip popping cleanly off the hull!
+            this._spawnDroplet(
+              _spawnPos,
+              _spawnVel,
+              0.036 + Math.random() * 0.032,
+              0.5 + Math.random() * 0.55,
+              3.0,
+              0.82,
+              0.79,
+              0.70
+            );
+          } else {
+            const isAlgae = Math.random() > 0.45;
+            this._spawnDroplet(
+              _spawnPos,
+              _spawnVel,
+              0.028 + Math.random() * 0.038,
+              0.35 + Math.random() * 0.55,
+              2.0,
+              isAlgae ? 0.14 : 0.26,
+              isAlgae ? 0.26 : 0.22,
+              isAlgae ? 0.10 : 0.14
+            );
+          }
         }
       }
 
@@ -1015,6 +1061,16 @@ export class WaterSystem {
 
     this.totalSurfaceMl = totalMl;
     this.totalRunoffMlPerSec = totalDrainRate;
+
+    // Gradually evaporate concrete slipway runoff puddles in the coastal breeze
+    this.puddleEvapAccum += dt;
+    if (this.puddleEvapAccum >= 0.45) {
+      this.puddleEvapAccum = 0;
+      const size = this.puddleCanvas.width;
+      this.puddleCtx.fillStyle = 'rgba(0, 0, 0, 0.014)';
+      this.puddleCtx.fillRect(0, 0, size, size);
+      this.puddleTexture.needsUpdate = true;
+    }
   }
 
   resetSlipwayWetness() {

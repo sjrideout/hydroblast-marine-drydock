@@ -122,6 +122,34 @@ export class AudioEngine {
     turboDepth.connect(sprayFilter.frequency);
     turboLfo.start();
 
+    // 6. Ambient Harbor Surf Waves (gentle coastal water lapping against the pier!)
+    const surfSrc = this.ctx.createBufferSource();
+    surfSrc.buffer = noiseBuf;
+    surfSrc.loop = true;
+
+    const surfFilter = this.ctx.createBiquadFilter();
+    surfFilter.type = 'lowpass';
+    surfFilter.frequency.value = 340;
+
+    const surfGain = this.ctx.createGain();
+    surfGain.gain.value = 0.028;
+
+    const surfLfo = this.ctx.createOscillator();
+    surfLfo.frequency.value = 0.14; // Calm 7-second harbor swell cycle
+    const surfLfoDepth = this.ctx.createGain();
+    surfLfoDepth.gain.value = 0.018;
+    surfLfo.connect(surfLfoDepth);
+    surfLfoDepth.connect(surfGain.gain);
+    surfLfo.start();
+
+    surfSrc.connect(surfFilter);
+    surfFilter.connect(surfGain);
+    surfGain.connect(master);
+    surfSrc.start();
+
+    this.gullCooldown = 9.0;
+    this.popCooldown = 0;
+
     this.nodes = {
       master,
       sprayFilter,
@@ -131,8 +159,64 @@ export class AudioEngine {
       scrubGain,
       motorOsc,
       motorGain,
-      turboDepth
+      turboDepth,
+      surfGain
     };
+  }
+
+  playBarnaclePop() {
+    if (!this.initialized || !this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    const base = 1400 + Math.random() * 900;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.028);
+    gain.gain.setValueAtTime(0.055, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+    osc.connect(gain);
+    gain.connect(this.nodes.master);
+    osc.start(now);
+    osc.stop(now + 0.036);
+  }
+
+  playDistantSeagull() {
+    if (!this.initialized || !this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Two soft distant gull cry harmonics
+    for (let k = 0; k < 2; k++) {
+      const t = now + k * 0.42;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1650 + k * 140, t);
+      osc.frequency.exponentialRampToValueAtTime(2150, t + 0.12);
+      osc.frequency.exponentialRampToValueAtTime(1320, t + 0.34);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.018, t + 0.07);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+      osc.connect(gain);
+      gain.connect(this.nodes.master);
+      osc.start(t);
+      osc.stop(t + 0.38);
+    }
+  }
+
+  tickAmbient(dt, poppingBarnacles = false) {
+    if (!this.initialized || !this.ctx || this.muted) return;
+    this.gullCooldown -= dt;
+    if (this.gullCooldown <= 0) {
+      this.gullCooldown = 16 + Math.random() * 18;
+      this.playDistantSeagull();
+    }
+    if (poppingBarnacles) {
+      this.popCooldown -= dt;
+      if (this.popCooldown <= 0) {
+        this.popCooldown = 0.09 + Math.random() * 0.14;
+        this.playBarnaclePop();
+      }
+    }
   }
 
   setMuted(muted) {

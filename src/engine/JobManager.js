@@ -49,6 +49,10 @@ export class JobManager {
     this.clearCurrent();
     this.currentJob = job;
 
+    if (job.type === 'pavement') {
+      return this._loadCobblestonePavement(job);
+    }
+
     const root = new THREE.Group();
     const raycastTargets = [];
 
@@ -60,7 +64,7 @@ export class JobManager {
 
     const [heroGltf, trailerGltf] = await Promise.all(promises);
 
-    let yBaseOffset = 0.34;
+    let yBaseOffset = 0.0;
 
     if (job.useTrailer && trailerGltf) {
       const trailer = trailerGltf.scene;
@@ -110,7 +114,6 @@ export class JobManager {
         skid.receiveShadow = true;
         root.add(skid);
       }
-      // Corner steel boatyard jacks on large hulls
       if (skidL >= 5.0) {
         const poleGeo = new THREE.CylinderGeometry(0.04, 0.045, skidH + 0.45, 10);
         for (const [jx, jz] of [
@@ -236,5 +239,102 @@ export class JobManager {
       mesh.userData.washSurface = surface;
       raycastTargets.push(mesh);
     });
+  }
+
+  _loadCobblestonePavement(job) {
+    const root = new THREE.Group();
+    const raycastTargets = [];
+    const loader = new THREE.TextureLoader();
+
+    const diff = loader.load('./assets/textures/pavement/diff.jpg');
+    const nor = loader.load('./assets/textures/pavement/nor_gl.jpg');
+    const arm = loader.load('./assets/textures/pavement/arm.jpg');
+    for (const t of [diff, nor, arm]) {
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(4, 4);
+      t.anisotropy = 8;
+    }
+    diff.colorSpace = THREE.SRGBColorSpace;
+
+    // 1. Main 8.2m x 8.2m Cobblestone Courtyard Slab (1024x1024 crisp GPU dirt mask!)
+    const slabGeo = new THREE.PlaneGeometry(8.2, 8.2, 16, 16);
+    slabGeo.rotateX(-Math.PI / 2);
+    const slab = new THREE.Mesh(slabGeo);
+    slab.position.set(0, 0.06, 0);
+    slab.receiveShadow = true;
+    root.add(slab);
+    root.updateMatrixWorld(true);
+
+    const slabSurface = this.dirtSim.registerSurface(slab, {
+      id: `${job.id}_courtyard`,
+      label: 'Cobblestone Courtyard Pavement',
+      materialType: 'concrete',
+      resolution: 1024,
+      waterlineY: job.waterlineY,
+      dirtStyle: job.dirtStyle,
+      siltBase: job.siltBase,
+      crustBase: job.crustBase,
+      rewardShare: 1.5
+    });
+    slabSurface.nextMilestone = 0.25;
+    slab.material = createWashableMaterial(
+      {
+        map: diff,
+        normalMap: nor,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        roughnessMap: arm,
+        aoMap: arm,
+        roughness: 0.85,
+        metalness: 0.0,
+        clearcoat: 0.02,
+        porosity: 0.65
+      },
+      slabSurface,
+      this.sharedUniforms
+    );
+    slab.userData.washSurface = slabSurface;
+    raycastTargets.push(slab);
+
+    // 2. Raised Stone Perimeter Curb & Courtyard Bench Step (washable stone trim!)
+    const curbGeo = new THREE.BoxGeometry(8.5, 0.22, 0.42);
+    const curb = new THREE.Mesh(curbGeo);
+    curb.position.set(0, 0.11, -4.25);
+    curb.castShadow = true;
+    curb.receiveShadow = true;
+    root.add(curb);
+    root.updateMatrixWorld(true);
+
+    const curbSurface = this.dirtSim.registerSurface(curb, {
+      id: `${job.id}_curb`,
+      label: 'Stone Retaining Curb',
+      materialType: 'concrete',
+      resolution: 512,
+      waterlineY: job.waterlineY,
+      dirtStyle: 5,
+      siltBase: 0.92,
+      crustBase: 0.85,
+      rewardShare: 0.5
+    });
+    curbSurface.nextMilestone = 0.5;
+    curb.material = createWashableMaterial(
+      {
+        color: 0xa8a29e,
+        roughness: 0.88,
+        metalness: 0.0,
+        clearcoat: 0.02,
+        porosity: 0.6
+      },
+      curbSurface,
+      this.sharedUniforms
+    );
+    curb.userData.washSurface = curbSurface;
+    raycastTargets.push(curb);
+
+    this.activeGroup = root;
+    this.raycastTargets = raycastTargets;
+    this.dripBounds = { minX: -3.8, maxX: 3.8, minZ: -3.8, maxZ: 3.8, y: 0.08 };
+    this.scene.add(root);
+    return Promise.resolve({ root, raycastTargets, dripBounds: this.dripBounds });
   }
 }

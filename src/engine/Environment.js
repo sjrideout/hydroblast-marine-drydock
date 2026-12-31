@@ -4,10 +4,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /**
  * Coastal Dry-Dock Boatyard Environment
- * - Poly Haven CC0 bell_park_pier_1k.hdr for photorealistic IBL sky & reflections
- * - Poly Haven CC0 anti_slip_concrete PBR slipway with real-time dynamic wet puddles
- * - Custom Gerstner-wave harbor ocean shader with sun glitter & shoreline foam
- * - Dock pilings, mooring cleats, rolling pressure-washer pump unit, & CC0 lifebuoy
+ * - Dynamic Time-of-Day Lighting Presets (Midday Pier, Golden Sunset, Marine Overcast, Night Floodlights)
+ * - Poly Haven CC0 HDRIs (bell_park_pier_1k.hdr, alkantstrand_sunset_1k.hdr)
+ * - Poly Haven CC0 anti_slip_concrete PBR slipway with real-time evaporating wet puddles
+ * - Custom Gerstner-wave harbor ocean shader synchronized to active sun/sky palette
+ * - Real CC0 dockside props: Poly Haven portable_generator pump rig, lifebuoy, Mint mooring bollards & wash bucket
+ * - Animated coastal seagulls gliding over the harbor
  */
 
 const OCEAN_VERT = /* glsl */ `
@@ -57,6 +59,11 @@ const OCEAN_FRAG = /* glsl */ `
 precision highp float;
 uniform float uTime;
 uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uSkyReflect;
+uniform vec3 uDeepWater;
+uniform vec3 uShallowTeal;
+uniform vec3 uFogColor;
 varying vec3 vWorldPos;
 varying vec3 vWaveNormal;
 
@@ -77,7 +84,6 @@ float noise2(vec2 p) {
 }
 
 void main() {
-  // High-frequency capillary surface ripples
   vec2 p = vWorldPos.xz;
   float r1 = noise2(p * 1.6 + vec2(uTime * 0.45, uTime * 0.25));
   float r2 = noise2(p * 3.8 - vec2(uTime * 0.35, -uTime * 0.52));
@@ -88,33 +94,110 @@ void main() {
   vec3 H = normalize(L + V);
 
   float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.2);
-  vec3 deepWater = vec3(0.015, 0.09, 0.14);
-  vec3 shallowTeal = vec3(0.04, 0.22, 0.27);
-  vec3 skyReflect = vec3(0.56, 0.76, 0.92);
 
-  // Shallow water near the concrete slipway edge (x in [-11..11], z in [-11..11])
   float distToPier = max(abs(p.x) - 10.6, abs(p.y) - 10.6);
   float shallowFactor = 1.0 - smoothstep(0.0, 14.0, max(0.0, distToPier));
-  vec3 waterCol = mix(deepWater, shallowTeal, shallowFactor * 0.75);
-  waterCol = mix(waterCol, skyReflect, clamp(0.14 + fresnel * 0.78, 0.0, 0.9));
+  vec3 waterCol = mix(uDeepWater, uShallowTeal, shallowFactor * 0.75);
+  waterCol = mix(waterCol, uSkyReflect, clamp(0.14 + fresnel * 0.78, 0.0, 0.9));
 
-  // Crisp sun specular sparkle across harbor waves
   float spec = pow(max(dot(N, H), 0.0), 220.0) * 2.6 + pow(max(dot(N, H), 0.0), 28.0) * 0.22;
-  waterCol += vec3(1.0, 0.96, 0.86) * spec;
+  waterCol += uSunColor * spec;
 
-  // Shoreline lapping foam near concrete seawall
   float shoreWave = sin(distToPier * 3.5 - uTime * 2.6 + r1 * 3.0) * 0.5 + 0.5;
   float foam = (1.0 - smoothstep(0.0, 2.2, max(0.0, distToPier))) * smoothstep(0.35, 0.85, shoreWave * r2 + 0.35);
-  waterCol = mix(waterCol, vec3(0.92, 0.96, 0.99), clamp(foam * 0.85, 0.0, 0.9));
+  vec3 foamTint = mix(vec3(0.92, 0.96, 0.99), uSunColor, 0.22);
+  waterCol = mix(waterCol, foamTint, clamp(foam * 0.85, 0.0, 0.9));
 
-  // Distance horizon haze blend
   float dist = length(cameraPosition.xz - vWorldPos.xz);
   float fog = smoothstep(55.0, 175.0, dist);
-  waterCol = mix(waterCol, vec3(0.70, 0.82, 0.91), fog);
+  waterCol = mix(waterCol, uFogColor, fog);
 
   gl_FragColor = vec4(waterCol, 1.0);
 }
 `;
+
+export const LIGHTING_PRESETS = {
+  midday: {
+    id: 'midday',
+    label: 'Midday Pier',
+    hdri: './assets/hdr/bell_park_pier_1k.hdr',
+    sunDir: [0.58, 0.64, 0.50],
+    sunColor: 0xfff5e4,
+    sunIntensity: 2.65,
+    hemiSky: 0xaad4f5,
+    hemiGround: 0x3a4a52,
+    hemiIntensity: 0.72,
+    envIntensity: 0.92,
+    bgIntensity: 0.95,
+    fogColor: 0xc4d8e8,
+    fogDensity: 0.0042,
+    oceanDeep: [0.015, 0.09, 0.14],
+    oceanShallow: [0.04, 0.22, 0.27],
+    oceanSky: [0.56, 0.76, 0.92],
+    oceanSun: [1.0, 0.96, 0.86],
+    floodlights: 0.0
+  },
+  sunset: {
+    id: 'sunset',
+    label: 'Golden Sunset',
+    hdri: './assets/hdr/alkantstrand_sunset_1k.hdr',
+    sunDir: [-0.74, 0.24, -0.62],
+    sunColor: 0xffa654,
+    sunIntensity: 2.85,
+    hemiSky: 0xf7b277,
+    hemiGround: 0x2c2432,
+    hemiIntensity: 0.62,
+    envIntensity: 0.95,
+    bgIntensity: 0.96,
+    fogColor: 0xd99e74,
+    fogDensity: 0.0048,
+    oceanDeep: [0.03, 0.06, 0.11],
+    oceanShallow: [0.09, 0.16, 0.19],
+    oceanSky: [0.85, 0.56, 0.38],
+    oceanSun: [1.0, 0.68, 0.35],
+    floodlights: 0.25
+  },
+  overcast: {
+    id: 'overcast',
+    label: 'Marine Mist',
+    hdri: './assets/hdr/bell_park_pier_1k.hdr',
+    sunDir: [0.25, 0.82, 0.48],
+    sunColor: 0xdbe7f2,
+    sunIntensity: 1.35,
+    hemiSky: 0xcbd5e1,
+    hemiGround: 0x475569,
+    hemiIntensity: 1.05,
+    envIntensity: 0.72,
+    bgIntensity: 0.68,
+    fogColor: 0xb2c2cf,
+    fogDensity: 0.0082,
+    oceanDeep: [0.04, 0.09, 0.12],
+    oceanShallow: [0.08, 0.16, 0.18],
+    oceanSky: [0.64, 0.71, 0.77],
+    oceanSun: [0.88, 0.92, 0.96],
+    floodlights: 0.15
+  },
+  night: {
+    id: 'night',
+    label: 'Night Floodlights',
+    hdri: './assets/hdr/alkantstrand_sunset_1k.hdr',
+    sunDir: [-0.35, 0.52, -0.78],
+    sunColor: 0x7aa2d8,
+    sunIntensity: 0.42,
+    hemiSky: 0x1e2e4a,
+    hemiGround: 0x0a101a,
+    hemiIntensity: 0.45,
+    envIntensity: 0.20,
+    bgIntensity: 0.12,
+    fogColor: 0x0b1526,
+    fogDensity: 0.0068,
+    oceanDeep: [0.006, 0.018, 0.036],
+    oceanShallow: [0.012, 0.04, 0.065],
+    oceanSky: [0.12, 0.20, 0.34],
+    oceanSun: [0.55, 0.72, 1.0],
+    floodlights: 1.0
+  }
+};
 
 export class DryDockEnvironment {
   constructor(scene, renderer, waterSystem) {
@@ -123,20 +206,32 @@ export class DryDockEnvironment {
     this.waterSystem = waterSystem;
     this.sunDirection = new THREE.Vector3(0.58, 0.64, 0.50).normalize();
     this.groundMesh = null;
-    this.pumpTankMesh = null;
     this.oceanMat = null;
+    this.hdriCache = new Map();
+    this.floodLights = [];
+    this.floodBulbMats = [];
+    this.gulls = [];
+    this.pumpOutletWorld = new THREE.Vector3(5.0, 0.38, 4.1);
+    this.activePresetId = 'midday';
+
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.pmrem.compileEquirectangularShader();
+    this.rgbeLoader = new RGBELoader();
 
     this._setupLighting();
-    this._setupSkyAndHDRI();
     this._buildSlipwayConcrete();
     this._buildHarborOcean();
     this._buildDockProps();
+    this._buildFloodlightTowers();
+    this._buildSeagulls();
+
+    this.setLightingPreset('midday');
   }
 
   _setupLighting() {
     this.scene.fog = new THREE.FogExp2(0xc4d8e8, 0.0042);
+    this.scene.background = new THREE.Color(0x9bc4e2);
 
-    // Crisp coastal sun casting soft shadows across the boat hull and slipway
     const sun = new THREE.DirectionalLight(0xfff5e4, 2.65);
     sun.position.copy(this.sunDirection).multiplyScalar(22);
     sun.castShadow = true;
@@ -153,36 +248,75 @@ export class DryDockEnvironment {
     this.scene.add(sun);
     this.sunLight = sun;
 
-    // Sky / ocean bounce fill
-    const hemi = new THREE.HemisphereLight(0xaad4f5, 0x3a4a52, 0.72);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0xaad4f5, 0x3a4a52, 0.72);
+    this.scene.add(this.hemiLight);
   }
 
-  _setupSkyAndHDRI() {
-    // Immediate clean sunlit coastal background while HDRI streams in
-    this.scene.background = new THREE.Color(0x9bc4e2);
+  setLightingPreset(presetId) {
+    const p = LIGHTING_PRESETS[presetId] || LIGHTING_PRESETS.midday;
+    this.activePresetId = p.id;
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    pmrem.compileEquirectangularShader();
+    this.sunDirection.set(p.sunDir[0], p.sunDir[1], p.sunDir[2]).normalize();
+    this.sunLight.position.copy(this.sunDirection).multiplyScalar(22);
+    this.sunLight.color.setHex(p.sunColor);
+    this.sunLight.intensity = p.sunIntensity;
 
-    const rgbeLoader = new RGBELoader();
-    rgbeLoader.load(
-      './assets/hdr/bell_park_pier_1k.hdr',
+    this.hemiLight.color.setHex(p.hemiSky);
+    this.hemiLight.groundColor.setHex(p.hemiGround);
+    this.hemiLight.intensity = p.hemiIntensity;
+
+    this.scene.fog.color.setHex(p.fogColor);
+    this.scene.fog.density = p.fogDensity;
+    this.scene.environmentIntensity = p.envIntensity;
+    this.scene.backgroundIntensity = p.bgIntensity;
+
+    if (this.oceanMat) {
+      this.oceanMat.uniforms.uSunDir.value.copy(this.sunDirection);
+      this.oceanMat.uniforms.uSunColor.value.setRGB(...p.oceanSun);
+      this.oceanMat.uniforms.uSkyReflect.value.setRGB(...p.oceanSky);
+      this.oceanMat.uniforms.uDeepWater.value.setRGB(...p.oceanDeep);
+      this.oceanMat.uniforms.uShallowTeal.value.setRGB(...p.oceanShallow);
+      const fc = new THREE.Color(p.fogColor);
+      this.oceanMat.uniforms.uFogColor.value.setRGB(fc.r, fc.g, fc.b);
+    }
+
+    if (this.waterSystem && this.waterSystem.setSunDirection) {
+      this.waterSystem.setSunDirection(this.sunDirection, p.oceanSun);
+    }
+
+    for (const fl of this.floodLights) {
+      fl.intensity = p.floodlights * 58.0;
+    }
+    for (const mat of this.floodBulbMats) {
+      mat.emissiveIntensity = p.floodlights > 0.05 ? 3.2 * p.floodlights : 0.05;
+    }
+
+    this._loadHDRI(p.hdri, p);
+  }
+
+  _loadHDRI(url, preset) {
+    const cached = this.hdriCache.get(url);
+    if (cached) {
+      this.scene.environment = cached.envTex;
+      this.scene.background = cached.rawTex;
+      this.scene.backgroundBlurriness = preset.id === 'overcast' ? 0.18 : 0.04;
+      return;
+    }
+
+    this.rgbeLoader.load(
+      url,
       (hdrTex) => {
         hdrTex.mapping = THREE.EquirectangularReflectionMapping;
-        const envRT = pmrem.fromEquirectangular(hdrTex);
-        this.scene.environment = envRT.texture;
-        this.scene.environmentIntensity = 0.92;
-        this.scene.background = hdrTex;
-        this.scene.backgroundBlurriness = 0.04;
-        this.scene.backgroundIntensity = 0.95;
-        pmrem.dispose();
+        const envRT = this.pmrem.fromEquirectangular(hdrTex);
+        this.hdriCache.set(url, { rawTex: hdrTex, envTex: envRT.texture });
+        if (LIGHTING_PRESETS[this.activePresetId]?.hdri === url) {
+          this.scene.environment = envRT.texture;
+          this.scene.background = hdrTex;
+          this.scene.backgroundBlurriness = this.activePresetId === 'overcast' ? 0.18 : 0.04;
+        }
       },
       undefined,
-      () => {
-        // Fallback procedural sky env if HDRI fails
-        pmrem.dispose();
-      }
+      () => {}
     );
   }
 
@@ -212,7 +346,6 @@ export class DryDockEnvironment {
       clearcoatRoughness: 0.04
     });
 
-    // Inject dynamic slipway wetness & reflective runoff puddles driven by WaterSystem!
     concreteMat.onBeforeCompile = (shader) => {
       shader.uniforms.uPuddleMap = { value: this.waterSystem.puddleTexture };
       shader.vertexShader = shader.vertexShader
@@ -229,7 +362,6 @@ export class DryDockEnvironment {
            if (pUv.x >= 0.0 && pUv.x <= 1.0 && pUv.y >= 0.0 && pUv.y <= 1.0) {
              slipWet = texture2D(uPuddleMap, pUv).r;
            }
-           // Wet concrete darkens dramatically and becomes deep slate-gray
            diffuseColor.rgb *= mix(1.0, 0.44, smoothstep(0.03, 0.72, slipWet));`
         )
         .replace(
@@ -248,7 +380,6 @@ export class DryDockEnvironment {
         );
     };
 
-    // Main raised concrete boatyard pier pad (20m x 20m)
     const padGeo = new THREE.BoxGeometry(20, 1.3, 20);
     const pad = new THREE.Mesh(padGeo, concreteMat);
     pad.position.set(0, -0.65, 0);
@@ -257,7 +388,6 @@ export class DryDockEnvironment {
     this.scene.add(pad);
     this.groundMesh = pad;
 
-    // Sloped concrete launch ramp extending down into the harbor water on the -Z side
     const rampGeo = new THREE.BoxGeometry(10, 0.5, 9.5);
     const ramp = new THREE.Mesh(rampGeo, concreteMat);
     ramp.position.set(0, -0.78, -13.6);
@@ -265,7 +395,6 @@ export class DryDockEnvironment {
     ramp.receiveShadow = true;
     this.scene.add(ramp);
 
-    // Drainage grate strip right down the center of the wash bay
     const grateMat = new THREE.MeshStandardMaterial({ color: 0x333b44, roughness: 0.55, metalness: 0.8 });
     const grate = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.02, 11.5), grateMat);
     grate.position.set(0, 0.005, 0);
@@ -281,7 +410,12 @@ export class DryDockEnvironment {
       fragmentShader: OCEAN_FRAG,
       uniforms: {
         uTime: { value: 0 },
-        uSunDir: { value: this.sunDirection }
+        uSunDir: { value: this.sunDirection.clone() },
+        uSunColor: { value: new THREE.Vector3(1.0, 0.96, 0.86) },
+        uSkyReflect: { value: new THREE.Vector3(0.56, 0.76, 0.92) },
+        uDeepWater: { value: new THREE.Vector3(0.015, 0.09, 0.14) },
+        uShallowTeal: { value: new THREE.Vector3(0.04, 0.22, 0.27) },
+        uFogColor: { value: new THREE.Vector3(0.77, 0.85, 0.91) }
       }
     });
     const ocean = new THREE.Mesh(oceanGeo, this.oceanMat);
@@ -292,11 +426,8 @@ export class DryDockEnvironment {
   _buildDockProps() {
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 0.9, metalness: 0.02 });
     const weatheredWoodMat = new THREE.MeshStandardMaterial({ color: 0x4a3d31, roughness: 0.94 });
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.52, metalness: 0.78 });
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.42, metalness: 0.25 });
     const ropeMat = new THREE.MeshStandardMaterial({ color: 0xb99c6b, roughness: 0.95 });
 
-    // Heavy timber seawall bumper beams around the pier perimeter
     const beamCoords = [
       [0, 0.14, 9.85, 20, 0.28, 0.3],
       [9.85, 0.14, 0, 0.3, 0.28, 20],
@@ -312,7 +443,6 @@ export class DryDockEnvironment {
       this.scene.add(b);
     }
 
-    // Creosote harbor pilings standing in the water & flanking the slipway
     const pilingPositions = [
       [-10.4, -10.4], [10.4, -10.4], [-10.4, 10.4], [10.4, 10.4],
       [-10.4, -3.5], [-10.4, 3.5], [10.4, -3.5], [10.4, 3.5],
@@ -326,7 +456,6 @@ export class DryDockEnvironment {
       piling.receiveShadow = true;
       this.scene.add(piling);
 
-      // Coiled mooring rope around front pilings
       if (Math.abs(px) > 10 && Math.abs(pz) < 5) {
         const coil = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.045, 8, 20), ropeMat);
         coil.position.set(px, 1.35, pz);
@@ -335,8 +464,9 @@ export class DryDockEnvironment {
       }
     }
 
-    // Load real CC0 Harbor Mooring Bollards along the pier corners & ramp edges
     const gltfLoader = new GLTFLoader();
+
+    // 1. Real CC0 Harbor Mooring Bollards
     gltfLoader.load(
       './assets/models/props/mooring_bollard.glb',
       (gltf) => {
@@ -352,10 +482,7 @@ export class DryDockEnvironment {
           const bol = template.clone(true);
           bol.position.set(bx, -sBox.min.y, bz);
           bol.traverse((c) => {
-            if (c.isMesh) {
-              c.castShadow = true;
-              c.receiveShadow = true;
-            }
+            if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }
           });
           this.scene.add(bol);
         }
@@ -364,47 +491,50 @@ export class DryDockEnvironment {
       () => {}
     );
 
-    // Rolling Pressure-Washer Pump Cart parked on the concrete pad (changes color with active washer!)
-    const cart = new THREE.Group();
-    cart.position.set(5.4, 0, 4.4);
-    cart.rotation.y = -0.7;
+    // 2. Real Photorealistic Poly Haven CC0 Gas Pressure-Washer Pump Unit (portable_generator)
+    gltfLoader.load(
+      './assets/models/portable_generator/portable_generator_1k.gltf',
+      (gltf) => {
+        const rig = gltf.scene;
+        const box = new THREE.Box3().setFromObject(rig);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const scale = 0.88 / Math.max(size.y, 0.001);
+        rig.scale.setScalar(scale);
+        const sBox = new THREE.Box3().setFromObject(rig);
+        rig.position.set(5.4, -sBox.min.y, 4.4);
+        rig.rotation.y = -0.85;
+        rig.traverse((c) => {
+          if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }
+        });
+        this.scene.add(rig);
+        this.pumpOutletWorld.set(4.95, 0.34, 4.05);
+      },
+      undefined,
+      () => {}
+    );
 
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.95), ironMat);
-    frame.position.y = 0.22;
-    frame.castShadow = true;
-    cart.add(frame);
+    // 3. Real CC0 Boatyard Wash Bucket sitting next to the pressure washer rig
+    gltfLoader.load(
+      './assets/models/props/wash_bucket.glb',
+      (gltf) => {
+        const bucket = gltf.scene;
+        const box = new THREE.Box3().setFromObject(bucket);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        bucket.scale.setScalar(0.36 / Math.max(size.y, 0.001));
+        const sBox = new THREE.Box3().setFromObject(bucket);
+        bucket.position.set(4.55, -sBox.min.y, 5.15);
+        bucket.traverse((c) => {
+          if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }
+        });
+        this.scene.add(bucket);
+      },
+      undefined,
+      () => {}
+    );
 
-    const wheelGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.09, 18);
-    wheelGeo.rotateZ(Math.PI / 2);
-    for (const wx of [-0.42, 0.42]) {
-      const w = new THREE.Mesh(wheelGeo, ironMat);
-      w.position.set(wx, 0.18, -0.25);
-      w.castShadow = true;
-      cart.add(w);
-    }
-
-    const tankMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35, metalness: 0.25 });
-    const tank = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.62), tankMat);
-    tank.position.set(0, 0.48, 0);
-    tank.castShadow = true;
-    cart.add(tank);
-    this.pumpTankMesh = tank;
-
-    // Brass triplex pump manifold + handle loop
-    const brass = new THREE.MeshStandardMaterial({ color: 0xd4a246, roughness: 0.28, metalness: 0.88 });
-    const manifold = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.22, 14), brass);
-    manifold.rotation.z = Math.PI / 2;
-    manifold.position.set(0, 0.34, 0.36);
-    cart.add(manifold);
-
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.022, 8, 18, Math.PI), ironMat);
-    handle.position.set(0, 0.72, -0.42);
-    handle.rotation.x = -0.35;
-    cart.add(handle);
-
-    this.scene.add(cart);
-
-    // Load Poly Haven CC0 Lifebuoy model hung on a pier piling for authentic coastal realism
+    // 4. Poly Haven CC0 Lifebuoy hung on a pier piling
     gltfLoader.load(
       './assets/models/lifebuoy/lifebuoy_1k.gltf',
       (gltf) => {
@@ -413,10 +543,7 @@ export class DryDockEnvironment {
         buoy.position.set(10.12, 1.38, -3.5);
         buoy.rotation.y = -Math.PI / 2;
         buoy.traverse((c) => {
-          if (c.isMesh) {
-            c.castShadow = true;
-            c.receiveShadow = true;
-          }
+          if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }
         });
         this.scene.add(buoy);
       },
@@ -425,15 +552,105 @@ export class DryDockEnvironment {
     );
   }
 
-  setWasherColor(hexColor) {
-    if (this.pumpTankMesh) {
-      this.pumpTankMesh.material.color.set(hexColor);
+  _buildFloodlightTowers() {
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.78 });
+    const housingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 });
+
+    for (const [fx, fz] of [[-8.9, -4.5], [8.9, 5.2]]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.4, 10), poleMat);
+      pole.position.set(fx, 2.7, fz);
+      pole.castShadow = true;
+      this.scene.add(pole);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.22), housingMat);
+      head.position.set(fx, 5.42, fz);
+      head.lookAt(0, 1.5, 0);
+      this.scene.add(head);
+
+      const bulbMat = new THREE.MeshStandardMaterial({
+        color: 0xfff3d1,
+        emissive: 0xffd58a,
+        emissiveIntensity: 0.05
+      });
+      const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.20), bulbMat);
+      lens.position.set(0, 0, 0.115);
+      head.add(lens);
+      this.floodBulbMats.push(bulbMat);
+
+      const spot = new THREE.SpotLight(0xffe9c4, 0, 26, Math.PI / 3.2, 0.55, 1.35);
+      spot.position.set(fx, 5.3, fz);
+      spot.target.position.set(0, 1.2, 0);
+      this.scene.add(spot);
+      this.scene.add(spot.target);
+      this.floodLights.push(spot);
     }
+  }
+
+  _buildSeagulls() {
+    // Graceful circling harbor seagulls high above the dry-dock pier
+    const wingMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+    const wingGeo = new THREE.BoxGeometry(0.48, 0.02, 0.14);
+
+    for (let i = 0; i < 6; i++) {
+      const bird = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.34, 6).rotateX(Math.PI / 2), bodyMat);
+      bird.add(body);
+
+      const leftWingPivot = new THREE.Group();
+      const lw = new THREE.Mesh(wingGeo, wingMat);
+      lw.position.x = -0.24;
+      leftWingPivot.add(lw);
+
+      const rightWingPivot = new THREE.Group();
+      const rw = new THREE.Mesh(wingGeo, wingMat);
+      rw.position.x = 0.24;
+      rightWingPivot.add(rw);
+
+      bird.add(leftWingPivot, rightWingPivot);
+      this.scene.add(bird);
+
+      this.gulls.push({
+        group: bird,
+        leftWing: leftWingPivot,
+        rightWing: rightWingPivot,
+        radius: 16 + i * 5.5,
+        height: 9.5 + (i % 3) * 3.8,
+        speed: 0.16 + (i % 3) * 0.045,
+        phase: i * 1.25,
+        flapSpeed: 4.5 + (i % 2) * 1.4
+      });
+    }
+  }
+
+  getPumpOutletWorldPos() {
+    return this.pumpOutletWorld;
+  }
+
+  setWasherColor() {
+    // Preserved as no-op compatibility hook now that dockside unit is a photorealistic CC0 generator
   }
 
   update(elapsedTime) {
     if (this.oceanMat) {
       this.oceanMat.uniforms.uTime.value = elapsedTime;
+    }
+
+    for (let i = 0; i < this.gulls.length; i++) {
+      const g = this.gulls[i];
+      const ang = elapsedTime * g.speed + g.phase;
+      const x = Math.cos(ang) * g.radius;
+      const z = Math.sin(ang) * g.radius - 10;
+      const y = g.height + Math.sin(elapsedTime * 0.9 + g.phase) * 0.85;
+      g.group.position.set(x, y, z);
+      g.group.rotation.y = -ang;
+      g.group.rotation.z = 0.18; // Graceful coastal banking
+
+      // Alternating gliding & gentle flapping cycles
+      const glideCycle = Math.sin(elapsedTime * 0.55 + g.phase);
+      const flap = glideCycle > 0.15 ? Math.sin(elapsedTime * g.flapSpeed + g.phase) * 0.45 : 0.08;
+      g.leftWing.rotation.z = flap;
+      g.rightWing.rotation.z = -flap;
     }
   }
 }

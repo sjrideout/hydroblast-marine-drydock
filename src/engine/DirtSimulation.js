@@ -136,17 +136,23 @@ void main() {
   float silt = uSiltBase * (0.58 + 0.36 * n1 + 0.24 * streaks + 0.16 * upward);
   silt = clamp(silt, 0.22, 1.0);
 
-  // Tough green marine algae & calcified barnacle crust ONLY grows on submerged zones!
+  // Tough grime / crust placement tailored realistically by job type!
   float crustZone = 0.0;
-  if (uDirtStyle > 3.5) {
-    // Boat trailer: dipped briefly at ramp — road mud & silt ONLY, NEVER barnacles or algae!
-    crustZone = 0.0;
+  if (uDirtStyle > 5.5) {
+    // Pavement & Swimming Pools: thick dark moss, black lichen & algae pooling on horizontal & lower surfaces
+    crustZone = clamp(0.45 + 0.55 * upward * (0.5 + 0.5 * n1) + belowWaterline * 0.45, 0.0, 1.0);
+  } else if (uDirtStyle > 4.5) {
+    // Houses & Statues: rain streaks, hillside green moss & stone lichen (ZERO barnacles!)
+    crustZone = clamp(0.35 * upward + 0.55 * streaks + 0.35 * n2, 0.0, 1.0);
+  } else if (uDirtStyle > 3.5) {
+    // Boat trailer & Cars: road mud / wheel-arch clay / soot splashes (ZERO barnacles!)
+    float lowSplash = smoothstep(uWaterlineY + 0.35, uWaterlineY - 0.35, wp.y);
+    crustZone = uCrustBase > 0.01 ? clamp(lowSplash * 0.85 + 0.25 * n2, 0.0, 1.0) : 0.0;
   } else if (uDirtStyle > 0.5 && uDirtStyle < 2.5) {
-    // Ocean buoy & dredged cannon were deeply submerged
+    // Ocean buoy & deeply submerged marine artifacts
     crustZone = mix(0.55, 1.0, clamp(belowWaterline + 0.45 * n1, 0.0, 1.0));
   } else {
-    // Boats: heavy algae & calcified barnacles strictly below & along the waterline band;
-    // zero barnacles up on the dry topsides, gunwale, or T-top hardtop!
+    // Boats: heavy algae & calcified barnacles strictly below & along the waterline band
     crustZone = clamp(belowWaterline * 0.98 + waterlineRing * 0.85, 0.0, 1.0);
   }
   float crust = uCrustBase * crustZone * (0.68 + 0.45 * n2);
@@ -222,7 +228,7 @@ void main() {
 
   // Guard against spraying through the back side of a thin hull
   float distToHit = length(vWorldPos - uHitPoint);
-  float maxInfluenceRadius = max(0.45, dist * uFanHalfAngle * 2.1 + 0.35);
+  float maxInfluenceRadius = max(0.42, dist * uFanHalfAngle * 1.9 + 0.30);
   if (distToHit > maxInfluenceRadius) discard;
 
   // Surface facing check (must face toward incoming water stream)
@@ -231,9 +237,9 @@ void main() {
   float facing = dot(wn, -rayToFrag);
   if (facing <= 0.04) discard;
 
-  // Depth slab check around hit plane along spray direction so opposite walls aren't hit while curved chines clean smoothly
+  // Depth slab check around hit plane along spray direction
   float alongSpray = dot(vWorldPos - uHitPoint, uSprayDir);
-  if (abs(alongSpray) > 1.10) discard;
+  if (abs(alongSpray) > 0.80) discard;
 
   // Project onto nozzle fan axes
   float forward = dot(toFrag, uSprayDir);
@@ -246,31 +252,25 @@ void main() {
   float splashHalo = 0.0;
 
   if (uIsTurbo > 0.5) {
-    // Spinning 0-degree high-pressure beam orbiting on a cone
     float orbitR = uFanHalfAngle * 0.62;
     vec2 beamCenter = vec2(cos(uTurboAngle), sin(uTurboAngle)) * orbitR;
     vec2 prevCenter = vec2(cos(uTurboAngle - 0.55), sin(uTurboAngle - 0.55)) * orbitR;
-    // Distance to short arc segment so fast spin never leaves gaps
     vec2 pa = vec2(uCoord, vCoord) - prevCenter;
     vec2 ba = beamCenter - prevCenter;
     float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
     float dArc = length(pa - ba * h);
-    coreWeight = 1.0 - smoothstep(0.018, 0.046, dArc);
-    splashHalo = 1.0 - smoothstep(0.04, uFanHalfAngle * 1.65, length(vec2(uCoord, vCoord)));
+    coreWeight = 1.0 - smoothstep(0.015, 0.040, dArc);
+    splashHalo = 1.0 - smoothstep(0.04, uFanHalfAngle * 1.6, length(vec2(uCoord, vCoord)));
   } else {
-    // Flat fan blade (40, 25, 15) or circular pinpoint (0)
-    float normU = abs(uCoord) / max(uFanHalfAngle, 0.012);
-    float normV = abs(vCoord) / max(uFanThickness, 0.012);
-    // Crisp flat-chisel profile with slight organic water-filament breakup at edges
-    float edgeNoise = (noise3(vWorldPos * 26.0 + vec3(uTime * 3.0)) - 0.5) * 0.16;
+    float normU = abs(uCoord) / max(uFanHalfAngle, 0.010);
+    float normV = abs(vCoord) / max(uFanThickness, 0.010);
+    float edgeNoise = (noise3(vWorldPos * 28.0 + vec3(uTime * 3.0)) - 0.5) * 0.14;
     float bladeDist = max(normU, normV) + edgeNoise;
-    // Soft rounded corners
     float cornerDist = length(vec2(max(normU - 0.72, 0.0) / 0.28, normV));
     float d = mix(bladeDist, cornerDist, 0.35);
-    coreWeight = 1.0 - smoothstep(0.68, 1.08, d);
+    coreWeight = 1.0 - smoothstep(0.68, 1.06, d);
 
-    // Wider misty wetting splash halo around the active jet
-    float haloDist = length(vec2(uCoord / max(uFanHalfAngle * 1.75, 0.08), vCoord / max(uFanThickness * 3.8, 0.09)));
+    float haloDist = length(vec2(uCoord / max(uFanHalfAngle * 1.7, 0.07), vCoord / max(uFanThickness * 3.6, 0.08)));
     splashHalo = (1.0 - smoothstep(0.35, 1.25, haloDist));
   }
 
@@ -282,45 +282,37 @@ void main() {
   float wet = cur.b;
   float soap = cur.a;
 
-  // Real physical standoff distance dropoff: crisp power up close, still responsive at working range
-  float standoffAtten = 1.0 / (1.0 + 0.085 * dist * dist);
-  // Grazing impact reduces normal shear force
-  float angleFactor = pow(clamp(facing, 0.0, 1.0), 0.55);
+  // Authentic inverse-square standoff pressure attenuation: get close to blast tough barnacles!
+  float standoffAtten = 1.0 / (1.0 + 0.15 * dist * dist);
+  float angleFactor = pow(clamp(facing, 0.0, 1.0), 0.70);
   float impactStress = uPower * standoffAtten * angleFactor * coreWeight;
 
-  // High-frequency fracture noise makes dirt chip/peel realistically instead of airbrushing
-  float microFracture = 0.78 + 0.44 * noise3(vWorldPos * 34.0);
+  float microFracture = 0.72 + 0.56 * noise3(vWorldPos * 38.0);
 
   if (uIsSoap > 0.5) {
-    // Bio-foam cannon coats the surface in clinging suds and gently wets it
-    float addSoap = (coreWeight * 0.95 + splashHalo * 0.45) * uDt * 4.5 * standoffAtten;
+    float addSoap = (coreWeight * 0.85 + splashHalo * 0.35) * uDt * 3.8 * standoffAtten;
     soap = clamp(soap + addSoap, 0.0, 1.0);
-    wet = clamp(wet + (coreWeight * 0.55 + splashHalo * 0.4) * uDt * 2.8, 0.0, 1.0);
-    // Slight soft rinse of loose surface dust
-    silt = max(0.0, silt - impactStress * uSoftCut * uDt * 0.8);
+    wet = clamp(wet + (coreWeight * 0.5 + splashHalo * 0.35) * uDt * 2.5, 0.0, 1.0);
+    silt = max(0.0, silt - impactStress * uSoftCut * uDt * 0.45);
   } else {
-    // Soap pre-soak dramatically softens tough marine algae & barnacle adhesion!
-    float soapSoftener = 1.0 + soap * 2.6;
+    // Soap pre-soak dramatically softens tough barnacles & baked moss!
+    float soapSoftener = 1.0 + soap * 2.4;
 
-    // Soft harbor silt shears off briskly with a razor-sharp clean edge
-    float softRemove = impactStress * uSoftCut * microFracture * uDt * 9.5;
+    // Soft harbor silt / dust shears off crisply
+    float softRemove = impactStress * uSoftCut * microFracture * uDt * 5.2;
     silt = max(0.0, silt - softRemove);
 
-    // Tough marine algae & barnacles shear off crisply with higher PSI / narrower nozzle / soap
-    float crustThreshold = 0.20 * uHardness / soapSoftener;
-    float effectiveHardStress = max(0.0, impactStress * uHardCut * soapSoftener - crustThreshold * 0.28);
-    float hardRemove = effectiveHardStress * microFracture * uDt * 6.2 / max(uHardness * 0.7, 0.45);
+    // Tough barnacles & crust require real proximity, narrower nozzle, higher PSI, or Bio-Foam pre-soak!
+    float crustThreshold = 0.25 * uHardness / soapSoftener;
+    float effectiveHardStress = max(0.0, impactStress * uHardCut * soapSoftener - crustThreshold * 0.36);
+    float hardRemove = effectiveHardStress * microFracture * uDt * 2.65 / max(uHardness * 0.75, 0.5);
     crust = max(0.0, crust - hardRemove);
 
-    // Snap faint residue cleanly so sharp chisel lines shine immediately
-    if (silt < 0.09 && coreWeight > 0.35) silt = 0.0;
-    if (crust < 0.09 && coreWeight > 0.35 && effectiveHardStress > 0.03) crust = 0.0;
+    if (silt < 0.06 && coreWeight > 0.45) silt = 0.0;
+    if (crust < 0.06 && coreWeight > 0.45 && effectiveHardStress > 0.05) crust = 0.0;
 
-    // Water blasts soap away into frothy rinse runoff
-    soap = max(0.0, soap - (coreWeight * 3.0 + splashHalo * 0.7) * uDt * 2.2);
-
-    // Intense glossy water film spreads over impact & splash halo
-    float addWet = (coreWeight * 3.6 + splashHalo * 1.25) * uDt * 2.8 * standoffAtten;
+    soap = max(0.0, soap - (coreWeight * 2.8 + splashHalo * 0.65) * uDt * 1.9);
+    float addWet = (coreWeight * 3.2 + splashHalo * 1.1) * uDt * 2.4 * standoffAtten;
     wet = clamp(wet + addWet, 0.0, 1.0);
   }
 

@@ -64,6 +64,7 @@ export class CameraRig {
   }
 
   setPose(posArr, lookTargetArr) {
+    this.poseAnim = null;
     this.camera.position.set(posArr[0], posArr[1], posArr[2]);
     this.eyeHeight = posArr[1];
     this.targetEyeHeight = posArr[1];
@@ -73,6 +74,29 @@ export class CameraRig {
     this.yaw = Math.atan2(-dir.x, -dir.z);
     this.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.95, 0.95));
     this._applyRotation();
+  }
+
+  animateToPose(posArr, lookTargetArr, duration = 0.5) {
+    const endPos = new THREE.Vector3(posArr[0], posArr[1], posArr[2]);
+    const target = new THREE.Vector3(lookTargetArr[0], lookTargetArr[1], lookTargetArr[2]);
+    const dir = target.sub(endPos).normalize();
+    const endYaw = Math.atan2(-dir.x, -dir.z);
+    const endPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.95, 0.95));
+
+    // Shortest angular yaw wrap
+    let deltaYaw = ((endYaw - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
+
+    this.poseAnim = {
+      t: 0,
+      duration,
+      startPos: this.camera.position.clone(),
+      endPos,
+      startYaw: this.yaw,
+      endYaw: this.yaw + deltaYaw,
+      startPitch: this.pitch,
+      endPitch
+    };
   }
 
   requestFPSLock() {
@@ -278,6 +302,20 @@ export class CameraRig {
   update(dt, paused = false) {
     if (paused) {
       this.isMoving = false;
+      return;
+    }
+
+    if (this.poseAnim) {
+      const a = this.poseAnim;
+      a.t = Math.min(1, a.t + dt / a.duration);
+      const ease = 1 - Math.pow(1 - a.t, 3);
+      this.camera.position.lerpVectors(a.startPos, a.endPos, ease);
+      this.yaw = THREE.MathUtils.lerp(a.startYaw, a.endYaw, ease);
+      this.pitch = THREE.MathUtils.lerp(a.startPitch, a.endPitch, ease);
+      this.eyeHeight = this.camera.position.y;
+      this.targetEyeHeight = this.eyeHeight;
+      this._applyRotation();
+      if (a.t >= 1) this.poseAnim = null;
       return;
     }
 

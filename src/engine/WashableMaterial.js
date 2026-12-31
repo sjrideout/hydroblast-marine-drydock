@@ -185,15 +185,32 @@ export function createWashableMaterial(baseOptions, surface, sharedUniforms) {
             vec3 rustTint = vec3(0.32, 0.14, 0.06);
 
             vec3 crustColor = mix(algaeDeep, algaeMoss, wMicro);
-            barnacleMask = smoothstep(0.45, 0.85, wMacro + nearWaterline * 0.45) * wBarnacleRing;
-            if (uDirtStyle > 0.5 && uDirtStyle < 1.5) {
+            if (uDirtStyle > 5.5) {
+              // Pavement & Swimming Pool: deep dark-green moss, pool scum, & black weather lichen (no barnacles!)
+              vec3 darkLichen = vec3(0.08, 0.09, 0.08);
+              crustColor = mix(vec3(0.06, 0.16, 0.05), darkLichen, smoothstep(0.45, 0.85, wMacro));
+              barnacleMask = 0.0;
+            } else if (uDirtStyle > 4.5) {
+              // Houses & Statues: rain-streak soot, lush hillside moss, & pale stone lichen (no barnacles!)
+              vec3 lichenCol = vec3(0.48, 0.50, 0.42);
+              crustColor = mix(vec3(0.11, 0.16, 0.08), vec3(0.16, 0.15, 0.13), smoothstep(0.4, 0.8, wStreaks));
+              crustColor = mix(crustColor, lichenCol, smoothstep(0.62, 0.88, wMacro) * 0.55);
+              barnacleMask = 0.0;
+            } else if (uDirtStyle > 3.5) {
+              // Cars & Fire Truck: thick caked clay mud & dark exhaust soot (no barnacles!)
+              crustColor = mix(vec3(0.24, 0.17, 0.11), vec3(0.09, 0.09, 0.09), smoothstep(0.45, 0.85, wStreaks));
+              barnacleMask = 0.0;
+            } else if (uDirtStyle > 0.5 && uDirtStyle < 1.5) {
+              barnacleMask = smoothstep(0.45, 0.85, wMacro + nearWaterline * 0.45) * wBarnacleRing;
               crustColor = mix(crustColor, rustTint, smoothstep(0.52, 0.82, wStreaks) * 0.65);
               crustColor = mix(crustColor, barnacleShell, barnacleMask * 0.95);
             } else if (uDirtStyle > 1.5 && uDirtStyle < 2.5) {
+              barnacleMask = smoothstep(0.45, 0.85, wMacro + nearWaterline * 0.45) * wBarnacleRing;
               vec3 verdigris = vec3(0.12, 0.29, 0.24);
               crustColor = mix(vec3(0.16, 0.14, 0.10), verdigris, smoothstep(0.42, 0.78, wMacro) * 0.65);
               crustColor = mix(crustColor, barnacleShell, barnacleMask * 0.85);
             } else {
+              barnacleMask = smoothstep(0.45, 0.85, wMacro + nearWaterline * 0.45) * wBarnacleRing;
               crustColor = mix(crustColor, barnacleShell, barnacleMask * (0.65 + 0.35 * nearWaterline));
               crustColor = mix(crustColor, rustTint, smoothstep(0.68, 0.92, wStreaks) * 0.35);
             }
