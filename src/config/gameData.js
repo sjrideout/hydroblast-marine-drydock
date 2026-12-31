@@ -93,7 +93,7 @@ export const NOZZLES = {
     fanThickness: 0.045,
     pressureFocus: 0.45,
     softCut: 1.0,
-    hardCut: 0.16,
+    hardCut: 0.30,
     isTurbo: false,
     isSoap: false,
     mistAmount: 1.2,
@@ -111,12 +111,12 @@ export const NOZZLES = {
     fanThickness: 0.036,
     pressureFocus: 0.92,
     softCut: 1.35,
-    hardCut: 0.48,
+    hardCut: 0.78,
     isTurbo: false,
     isSoap: false,
     mistAmount: 1.0,
     pitchHz: 1550,
-    desc: 'Balanced flat fan — great all-rounder for fiberglass hulls and slime.'
+    desc: 'Balanced flat fan — cleans hull slime and starter waterline barnacles.'
   },
   '15': {
     id: '15',
@@ -203,7 +203,7 @@ export const JOBS = [
     difficulty: 'Starter',
     recommendedPsi: 1800,
     dirtStyle: 0,
-    hardness: 0.95,
+    hardness: 0.68,
     waterlineY: 1.25,
     modelUrl: './assets/models/boats/center_console_boat.glb',
     targetLength: 6.4,

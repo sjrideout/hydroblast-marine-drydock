@@ -231,9 +231,9 @@ void main() {
   float facing = dot(wn, -rayToFrag);
   if (facing <= 0.04) discard;
 
-  // Depth slab check around hit plane along spray direction so opposite walls aren't hit
+  // Depth slab check around hit plane along spray direction so opposite walls aren't hit while curved chines clean smoothly
   float alongSpray = dot(vWorldPos - uHitPoint, uSprayDir);
-  if (abs(alongSpray) > 0.65) discard;
+  if (abs(alongSpray) > 1.10) discard;
 
   // Project onto nozzle fan axes
   float forward = dot(toFrag, uSprayDir);
