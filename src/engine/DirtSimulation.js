@@ -379,6 +379,7 @@ export class WashableSurface {
     this.isCompleted = false;
     this.completionFlash = 0;
     this.hasActiveWater = false;
+    this.dirtySinceMeasure = false;
 
     // Cloned UV-rasterization proxy mesh sharing geometry without allocating extra buffers
     this.uvMesh = new THREE.Mesh(mesh.geometry, null);
@@ -618,6 +619,7 @@ export class DirtSimulation {
 
       s.swap();
       s.hasActiveWater = true;
+      s.dirtySinceMeasure = true;
       s.wetRemainingSec = 36.0;
 
       // Update bound material uniform immediately
@@ -630,6 +632,7 @@ export class DirtSimulation {
 
   /**
    * Step gravity water dripping & evaporation across wet surfaces and periodically measure cleanliness
+   * ONLY for surfaces actually washed since last check (zero GPU readPixels stall when idle!)
    */
   step(dt, onSurfaceCompleted) {
     const prevTarget = this.renderer.getRenderTarget();
@@ -668,31 +671,54 @@ export class DirtSimulation {
       if (s.onMaskSwapped) s.onMaskSwapped(s.readRT.texture);
     }
 
-    // Round-robin cleanliness readback (1 surface every 130ms -> ~0.05ms cost, zero stutter!)
+    // Dirty-flagged round-robin cleanliness readback (at most 1 dirty surface every 220ms; zero cost when idle!)
     this.measureTimer += dt;
-    if (this.surfaces.length > 0 && this.measureTimer >= 0.13) {
+    if (this.surfaces.length > 0 && this.measureTimer >= 0.22) {
       this.measureTimer = 0;
-      const s = this.surfaces[this.measureCursor % this.surfaces.length];
-      this.measureCursor++;
-
-      if (!s.isCompleted) {
-        const curSum = this._measureRawDirtSum(s);
-        const pct = THREE.MathUtils.clamp(1.0 - curSum / s.initialDirtSum, 0, 1);
-        s.cleanProgress = Math.max(s.cleanProgress, pct);
-
-        // Auto-snap at 96.5% so players get the iconic super-satisfying completion DING!
-        if (s.cleanProgress >= 0.965) {
-          this._snapCleanSurface(s);
-          s.cleanProgress = 1.0;
-          s.isCompleted = true;
-          s.completionFlash = 1.0;
-          if (onSurfaceCompleted) onSurfaceCompleted(s);
+      const len = this.surfaces.length;
+      for (let tries = 0; tries < len; tries++) {
+        const s = this.surfaces[this.measureCursor % len];
+        this.measureCursor++;
+        if (!s.isCompleted && s.dirtySinceMeasure) {
+          s.dirtySinceMeasure = false;
+          this._evaluateSurfaceCleanliness(s, onSurfaceCompleted);
+          break;
         }
       }
     }
 
     this.renderer.setRenderTarget(prevTarget);
     this.renderer.autoClear = prevAutoClear;
+  }
+
+  flushPendingMeasurements(onSurfaceCompleted) {
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevAutoClear = this.renderer.autoClear;
+    this.renderer.autoClear = false;
+    for (let i = 0; i < this.surfaces.length; i++) {
+      const s = this.surfaces[i];
+      if (!s.isCompleted && s.dirtySinceMeasure) {
+        s.dirtySinceMeasure = false;
+        this._evaluateSurfaceCleanliness(s, onSurfaceCompleted);
+      }
+    }
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.autoClear = prevAutoClear;
+  }
+
+  _evaluateSurfaceCleanliness(s, onSurfaceCompleted) {
+    const curSum = this._measureRawDirtSum(s);
+    const pct = THREE.MathUtils.clamp(1.0 - curSum / s.initialDirtSum, 0, 1);
+    s.cleanProgress = Math.max(s.cleanProgress, pct);
+
+    // Auto-snap at 96.5% so players get the iconic super-satisfying completion DING!
+    if (s.cleanProgress >= 0.965) {
+      this._snapCleanSurface(s);
+      s.cleanProgress = 1.0;
+      s.isCompleted = true;
+      s.completionFlash = 1.0;
+      if (onSurfaceCompleted) onSurfaceCompleted(s);
+    }
   }
 
   _snapCleanSurface(s) {

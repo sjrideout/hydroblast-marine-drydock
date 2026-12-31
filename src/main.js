@@ -9,6 +9,7 @@ import { CameraRig } from './engine/CameraRig.js';
 import { AudioEngine } from './engine/AudioEngine.js';
 import { DebugHUD } from './engine/DebugHUD.js';
 import { LensDroplets } from './engine/LensDroplets.js';
+import { EncrustationSystem } from './engine/EncrustationSystem.js';
 
 const LIGHTING_ORDER = [
   { id: 'midday', label: '☀ Day' },
@@ -19,9 +20,9 @@ const LIGHTING_ORDER = [
 
 /**
  * HydroBlast — Marine Dry-Dock Power Washing Simulator
- * Orchestrates WebGL2 rendering, GPU washing physics, volumetric water spray,
- * lens droplets, time-of-day lighting, Before/After snapshots, Flow streaks,
- * FPS profiler, time-scale control, and desktop + iPhone PWA HUD.
+ * Orchestrates WebGL2 rendering, GPU washing physics, 3D barnacles/clumps/discoveries,
+ * volumetric water spray, on-demand shadow caching, frustum culling, adaptive DRS (>= 45 FPS),
+ * lens droplets, time-of-day lighting, Before/After snapshots, and desktop + iPhone PWA HUD.
  */
 class HydroBlastGame {
   constructor() {
@@ -42,6 +43,18 @@ class HydroBlastGame {
     // Flow streak bonus (1.0x -> 1.5x during smooth rhythmic washing)
     this.flowStreak = 0; // 0..1
     this.beforeSnapshotUrl = null;
+
+    // Adaptive Dynamic Resolution Scaling (DRS) targeting >= 45 FPS
+    const isMobile = window.innerWidth <= 900;
+    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 1.75);
+    this.resScale = 1.0;
+    this.drsAvgMs = 16.6;
+    this.drsCooldown = 1.2;
+
+    // Reusable zero-GC frustum culling & raycast arrays
+    this._frustum = new THREE.Frustum();
+    this._projScreenMatrix = new THREE.Matrix4();
+    this._rayTargets = [];
 
     this.sharedUniforms = {
       uTime: { value: 0 },
@@ -86,18 +99,27 @@ class HydroBlastGame {
     return unlocked;
   }
 
+  requestShadowUpdate() {
+    if (this.renderer && this.renderer.shadowMap) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
   _initRendererAndScene() {
     this.container = document.getElementById('canvas-container');
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance'
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.basePixelRatio * this.resScale);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Huge GPU win: static scene shadow map only updates when job/lighting/clumps change!
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -106,6 +128,7 @@ class HydroBlastGame {
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
+      this.renderer.setPixelRatio(this.basePixelRatio * this.resScale);
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
   }
@@ -113,9 +136,10 @@ class HydroBlastGame {
   _initSystems() {
     const sunDir = new THREE.Vector3(0.58, 0.64, 0.50).normalize();
     this.waterSystem = new WaterSystem(this.scene, sunDir);
-    this.environment = new DryDockEnvironment(this.scene, this.renderer, this.waterSystem);
+    this.environment = new DryDockEnvironment(this.scene, this.renderer, this.waterSystem, () => this.requestShadowUpdate());
     this.dirtSim = new DirtSimulation(this.renderer);
     this.jobManager = new JobManager(this.scene, this.dirtSim, this.sharedUniforms);
+    this.encrustation = new EncrustationSystem(this.scene, () => this.requestShadowUpdate());
     this.lanceRig = new LanceRig(this.scene);
     this.cameraRig = new CameraRig(this.camera, this.renderer.domElement);
     this.audio = new AudioEngine();
@@ -158,6 +182,7 @@ class HydroBlastGame {
       overallBar: document.getElementById('overall-bar'),
       overallBarWrap: document.getElementById('overall-bar-wrap'),
       flowPill: document.getElementById('flow-pill'),
+      discoveryPill: document.getElementById('discovery-pill'),
       partsList: document.getElementById('parts-list'),
       cashDisplay: document.getElementById('cash-display'),
       shopCash: document.getElementById('shop-cash'),
@@ -193,7 +218,8 @@ class HydroBlastGame {
       completeDialog: document.getElementById('complete-dialog'),
       completeTitle: document.getElementById('complete-title'),
       completeDesc: document.getElementById('complete-desc'),
-      completePayout: document.getElementById('complete-payout')
+      completePayout: document.getElementById('complete-payout'),
+      controlsDialog: document.getElementById('controls-dialog')
     };
 
     document.getElementById('btn-shop').addEventListener('click', () => this.openShop());
@@ -204,6 +230,7 @@ class HydroBlastGame {
     document.getElementById('btn-zen').addEventListener('click', () => this.toggleZenMode());
     document.getElementById('btn-zen-exit').addEventListener('click', () => this.toggleZenMode(false));
     document.getElementById('btn-compare').addEventListener('click', () => this.openCompare());
+    document.getElementById('btn-controls').addEventListener('click', () => this.openControls());
     this.ui.orientBtn.addEventListener('click', () => this.toggleFanOrientation());
     this.ui.fpsBtn.addEventListener('click', () => this.cameraRig.requestFPSLock());
     this.ui.muteBtn.addEventListener('click', () => this.toggleMute());
@@ -238,7 +265,8 @@ class HydroBlastGame {
       }
     };
 
-    for (const d of [this.ui.shopDialog, this.ui.jobsDialog, this.ui.compareDialog, this.ui.completeDialog]) {
+    for (const d of [this.ui.shopDialog, this.ui.jobsDialog, this.ui.compareDialog, this.ui.completeDialog, this.ui.controlsDialog]) {
+      if (!d) continue;
       d.addEventListener('close', () => {
         d.returnValue = '';
       });
@@ -315,20 +343,41 @@ class HydroBlastGame {
       });
     }
 
+    this.cameraRig.onCycleNozzle = (dir) => {
+      if (this._isAnyDialogOpen()) return;
+      const unlocked = NOZZLE_ORDER.filter((id) => this.getUnlockedNozzles().has(id));
+      if (unlocked.length <= 1) return;
+      const curIdx = Math.max(0, unlocked.indexOf(this.activeNozzleId));
+      const nextIdx = (curIdx + (dir > 0 ? 1 : -1) + unlocked.length) % unlocked.length;
+      this.selectNozzle(unlocked[nextIdx]);
+    };
+
     dom.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') return;
       if (e.button === 0 && !this._isAnyDialogOpen()) {
         this.audio.ensureInit();
         this.isSpraying = true;
         this.ui.reticle.classList.add('spraying');
+      } else if (e.button === 1 && !this._isAnyDialogOpen()) {
+        this._midClickStart = { x: e.clientX, y: e.clientY };
       }
     });
 
     window.addEventListener('pointerup', (e) => {
       if (e.pointerType === 'touch') return;
       if (e.button === 0) {
+        const wasSpraying = this.isSpraying;
         this.isSpraying = false;
         this.ui.reticle.classList.remove('spraying');
+        if (wasSpraying) {
+          this.dirtSim.flushPendingMeasurements((s) => this._onSurfaceCompleted(s));
+        }
+      } else if (e.button === 1 && this._midClickStart) {
+        const moved = Math.hypot(e.clientX - this._midClickStart.x, e.clientY - this._midClickStart.y);
+        this._midClickStart = null;
+        if (moved < 6 && !this._isAnyDialogOpen()) {
+          this.toggleFanOrientation();
+        }
       }
     });
 
@@ -349,7 +398,11 @@ class HydroBlastGame {
         e.preventDefault();
         if (this.ui.jobsDialog.open) this.ui.jobsDialog.close();
         else this.openJobs();
-      } else if (e.code === 'Tab') {
+      } else if (e.key === '?' || e.code === 'KeyK') {
+        e.preventDefault();
+        if (this.ui.controlsDialog?.open) this.ui.controlsDialog.close();
+        else this.openControls();
+      } else if (e.code === 'Tab' || (e.code === 'KeyX' && !this._isAnyDialogOpen())) {
         e.preventDefault();
         if (!this._isAnyDialogOpen()) this.triggerDirtVision();
       } else if (e.code === 'KeyR' && !this._isAnyDialogOpen()) {
@@ -372,12 +425,21 @@ class HydroBlastGame {
     });
   }
 
+  openControls() {
+    this.isSpraying = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (this.ui.controlsDialog && !this.ui.controlsDialog.open) {
+      this.ui.controlsDialog.showModal();
+    }
+  }
+
   _isAnyDialogOpen() {
     return (
       this.ui.shopDialog.open ||
       this.ui.jobsDialog.open ||
       this.ui.compareDialog.open ||
-      this.ui.completeDialog.open
+      this.ui.completeDialog.open ||
+      Boolean(this.ui.controlsDialog?.open)
     );
   }
 
@@ -535,6 +597,11 @@ class HydroBlastGame {
 
     try {
       await this.jobManager.loadJob(job);
+      this.encrustation.populateForJob(job, this.jobManager.raycastTargets);
+      this._rayTargets = this.environment.groundMesh
+        ? [...this.jobManager.raycastTargets, this.environment.groundMesh]
+        : [...this.jobManager.raycastTargets];
+      this.requestShadowUpdate();
       this.waterSystem.resetSlipwayWetness();
       this.lensDroplets.clear();
       this.cameraRig.setPose(job.cameraStart.pos, job.cameraStart.target);
@@ -551,6 +618,18 @@ class HydroBlastGame {
     } finally {
       this.ui.loadingVeil.classList.add('hidden');
     }
+  }
+
+  _onSurpriseFound(surprise) {
+    const bonus = Math.round((surprise.bonus || 65) * this.flowMultiplier);
+    this.progress.money += bonus;
+    this.progress.totalEarned += bonus;
+    saveProgress(this.progress);
+    this._renderBankAndRig();
+    this._updateOverallHud();
+    this.audio.playSurpriseChime();
+    this._haptic([20, 35, 25, 35, 35]);
+    this.showToast(`${surprise.icon} Discovery! Uncovered ${surprise.name}`, bonus);
   }
 
   _renderBankAndRig() {
@@ -611,6 +690,13 @@ class HydroBlastGame {
       this.ui.flowPill.classList.toggle('hot', mult >= 1.2);
     }
 
+    if (this.ui.discoveryPill && this.encrustation) {
+      const total = this.encrustation.surprises.length;
+      const found = this.encrustation.surprisesFound;
+      this.ui.discoveryPill.textContent = found >= total && total > 0 ? `✨ ${found}/${total} Relics` : `🔍 ${found}/${total} Hidden`;
+      this.ui.discoveryPill.classList.toggle('all-found', total > 0 && found >= total);
+    }
+
     const rows = this.ui.partsList.children;
     for (let i = 0; i < this.dirtSim.surfaces.length && i < rows.length; i++) {
       const s = this.dirtSim.surfaces[i];
@@ -659,6 +745,7 @@ class HydroBlastGame {
   _handleJobComplete(job) {
     this.jobFinishedFlag = true;
     this.isSpraying = false;
+    this.encrustation.clearAllRemainingEncrustations((s) => this._onSurpriseFound(s));
     const bonus = Math.round(job.payout * 0.45 * this.flowMultiplier);
     this.progress.money += bonus;
     this.progress.totalEarned += bonus;
@@ -824,6 +911,29 @@ class HydroBlastGame {
     if (!this.ui.jobsDialog.open) this.ui.jobsDialog.showModal();
   }
 
+  _stepDynamicResolution(rawDt) {
+    // Exponential moving average of frame time; adapt render scale cleanly to hold >= 45 FPS!
+    const ms = Math.min(rawDt * 1000, 80);
+    this.drsAvgMs = this.drsAvgMs * 0.92 + ms * 0.08;
+    this.drsCooldown -= rawDt;
+    if (this.drsCooldown > 0) return;
+
+    const avgFps = 1000 / Math.max(1, this.drsAvgMs);
+    let nextScale = this.resScale;
+    if (avgFps < 45.5 && this.resScale > 0.62) {
+      nextScale = Math.max(0.62, Math.round((this.resScale - 0.12) * 100) / 100);
+      this.drsCooldown = 1.1;
+    } else if (avgFps > 55.5 && this.resScale < 1.0) {
+      nextScale = Math.min(1.0, Math.round((this.resScale + 0.08) * 100) / 100);
+      this.drsCooldown = 2.4;
+    }
+
+    if (nextScale !== this.resScale) {
+      this.resScale = nextScale;
+      this.renderer.setPixelRatio(this.basePixelRatio * this.resScale);
+    }
+  }
+
   _animate() {
     requestAnimationFrame(() => this._animate());
 
@@ -832,6 +942,7 @@ class HydroBlastGame {
     const simDt = rawDt * this.timeScale;
     this.simElapsed += simDt;
 
+    this._stepDynamicResolution(rawDt);
     this.sharedUniforms.uTime.value = this.simElapsed;
 
     if (this.dirtVisionStrength > 0) {
@@ -841,14 +952,17 @@ class HydroBlastGame {
 
     const dialogOpen = this._isAnyDialogOpen();
     this.cameraRig.update(rawDt, dialogOpen);
+
+    // View-frustum culling: only render & animate dry-dock props/gulls the camera can actually see!
+    this.camera.updateMatrixWorld();
+    this._projScreenMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    this._frustum.setFromProjectionMatrix(this._projScreenMatrix);
+    const culledCount = this.environment.cullWithFrustum(this._frustum);
+
     this.environment.update(this.simElapsed);
 
     this.raycaster.setFromCamera(this.cameraRig.pointerNDC, this.camera);
-    const rayTargets = this.environment.groundMesh
-      ? [...this.jobManager.raycastTargets, this.environment.groundMesh]
-      : this.jobManager.raycastTargets;
-
-    const hits = this.raycaster.intersectObjects(rayTargets, false);
+    const hits = this.raycaster.intersectObjects(this._rayTargets, false);
     const primaryHit = hits.length > 0 ? hits[0] : null;
 
     const washer = this.activeWasher;
@@ -908,7 +1022,7 @@ class HydroBlastGame {
       const surf = primaryHit.object.userData?.washSurface;
       if (surf) {
         materialType = surf.materialType;
-        canPopBarnacles = (surf.dirtStyle ?? 0) < 3.5; // No barnacles on trailers!
+        canPopBarnacles = (surf.dirtStyle ?? 0) < 3.5; // No barnacles on trailers/cars/houses!
         const pct = Math.min(100, Math.floor(surf.cleanProgress * 100));
         targetLabel = `${surf.label} (${pct}% clean)${distFromNozzle > maxRange ? ' — Move Closer!' : ''}`;
       } else {
@@ -929,27 +1043,36 @@ class HydroBlastGame {
         if (surf && simDt > 0) {
           strippingDirt = !surf.isCompleted && surf.cleanProgress < 0.99;
           poppingBarnacles = strippingDirt && canPopBarnacles && !nozzle.isSoap && primaryHit.point.y <= currentJob.waterlineY + 0.28;
-          this.dirtSim.applySpray(
-            {
-              nozzlePos,
-              sprayDir,
-              fanRight,
-              fanUp,
-              hitPoint: primaryHit.point,
-              hitMesh: primaryHit.object,
-              fanHalfAngle: nozzle.fanHalfAngle,
-              fanThickness: nozzle.fanThickness,
-              power: powerMult * nozzle.pressureFocus,
-              softCut: nozzle.softCut,
-              hardCut: nozzle.hardCut,
-              hardness: currentJob.hardness,
-              isSoap: nozzle.isSoap,
-              isTurbo: nozzle.isTurbo,
-              turboAngle: this.waterSystem.turboAngle
+
+          const sprayPayload = {
+            nozzlePos,
+            sprayDir,
+            fanRight,
+            fanUp,
+            hitPoint: primaryHit.point,
+            hitMesh: primaryHit.object,
+            fanHalfAngle: nozzle.fanHalfAngle,
+            fanThickness: nozzle.fanThickness,
+            power: powerMult * nozzle.pressureFocus,
+            softCut: nozzle.softCut,
+            hardCut: nozzle.hardCut,
+            hardness: currentJob.hardness,
+            isSoap: nozzle.isSoap,
+            isTurbo: nozzle.isTurbo,
+            turboAngle: this.waterSystem.turboAngle
+          };
+
+          this.dirtSim.applySpray(sprayPayload, simDt, this.simElapsed);
+          this.encrustation.applySpray(sprayPayload, simDt, {
+            onBarnaclePop: () => {
+              this.audio.playBarnaclePop();
+              this._haptic(10);
             },
-            simDt,
-            this.simElapsed
-          );
+            onClumpPop: () => {
+              this.audio.playClumpPop();
+            },
+            onSurpriseFound: (s) => this._onSurpriseFound(s)
+          });
         }
       }
     }
@@ -963,6 +1086,7 @@ class HydroBlastGame {
 
     if (simDt > 0) {
       this.dirtSim.step(simDt, (completedSurface) => this._onSurfaceCompleted(completedSurface));
+      this.encrustation.update(simDt, this.simElapsed);
     }
 
     for (const s of this.dirtSim.surfaces) {
@@ -1036,7 +1160,9 @@ class HydroBlastGame {
 
     this.debugHUD.recordFrame(rawDt, this.renderer, {
       droplets: this.waterSystem.activeDroplets || 0,
-      mist: this.waterSystem.activeMist || 0
+      mist: this.waterSystem.activeMist || 0,
+      culled: culledCount,
+      resScale: this.resScale
     });
   }
 }

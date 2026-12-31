@@ -48,6 +48,7 @@
 
       <div class="flow-row">
         <span class="flow-pill" id="flow-pill">1.0× FLOW</span>
+        <span class="discovery-pill" id="discovery-pill" title="Uncover hidden relics buried under thick grime clumps">🔍 0/3 Hidden</span>
         <button type="button" class="mini-link" id="btn-compare" title="Before / After Photo Comparison">📷 Before / After</button>
       </div>
 
@@ -74,7 +75,7 @@
         <button type="button" class="hud-btn" id="btn-jobs" title="Dry-Dock Job Board (J)">
           <span>Jobs</span><kbd>J</kbd>
         </button>
-        <button type="button" class="hud-btn" id="btn-vision" title="Pulse Dirt Vision (Tab)">
+        <button type="button" class="hud-btn" id="btn-vision" title="Pulse Dirt Vision (Tab / X)">
           <span>Scan</span><kbd>Tab</kbd>
         </button>
         <button type="button" class="hud-btn" id="btn-view" title="Cycle Quick Camera Vantage (V)">
@@ -91,6 +92,9 @@
         </button>
         <button type="button" class="hud-btn btn-icon" id="btn-mute" aria-label="Toggle Sound" title="Mute / Unmute (M)">
           <span id="mute-icon">🔊</span>
+        </button>
+        <button type="button" class="hud-btn btn-icon" id="btn-controls" aria-label="Controls Guide" title="Controls Guide (?)">
+          <span>?</span>
         </button>
       </div>
     </section>
@@ -111,10 +115,12 @@
       <div class="dbg-body" id="dbg-body">
         <canvas id="dbg-sparkline" width="224" height="38" aria-hidden="true"></canvas>
 
-        <div class="dbg-stats-grid">
+        <div class="dbg-stats-grid dbg-stats-7">
           <div class="dbg-stat"><span>1% Low</span><strong id="dbg-low-fps">60</strong></div>
           <div class="dbg-stat"><span>Calls</span><strong id="dbg-calls">0</strong></div>
           <div class="dbg-stat"><span>Tris</span><strong id="dbg-tris">0</strong></div>
+          <div class="dbg-stat"><span>Culled</span><strong id="dbg-culled">0</strong></div>
+          <div class="dbg-stat"><span>Res</span><strong id="dbg-res">100%</strong></div>
           <div class="dbg-stat"><span>Drops</span><strong id="dbg-drops">0</strong></div>
           <div class="dbg-stat"><span>Mist</span><strong id="dbg-mist">0</strong></div>
         </div>
@@ -144,7 +150,7 @@
 
       <div class="nozzle-rack-row">
         <div class="nozzle-rack" id="nozzle-rack" role="radiogroup" aria-label="Nozzle selection"></div>
-        <button type="button" class="orient-btn" id="btn-orient" title="Rotate Flat Fan 90° (R)">
+        <button type="button" class="orient-btn" id="btn-orient" title="Rotate Flat Fan 90° (R or Middle-Click)">
           <span class="orient-icon" id="orient-icon">━</span>
           <span id="orient-label">HORIZ</span>
           <kbd>R</kbd>
@@ -153,24 +159,21 @@
 
       <div class="controls-hint">
         <span><kbd>LMB</kbd> Spray</span>
-        <span><kbd>RMB Drag</kbd> / <kbd>Q E</kbd> Look</span>
-        <span><kbd>T G</kbd> Tilt</span>
+        <span><kbd>RMB Drag</kbd> / <kbd>Arrows</kbd> Look &amp; Tilt</span>
         <span><kbd>WASD</kbd> Walk</span>
-        <span><kbd>V</kbd> View</span>
-        <span><kbd>L</kbd> Sky</span>
-        <span><kbd>Z</kbd> Zen</span>
-        <span><kbd>[ ]</kbd> Speed</span>
+        <span><kbd>Space / C</kbd> Height</span>
+        <span><kbd>?</kbd> All Controls</span>
       </div>
     </section>
 
     <!-- Camera Pitch / Tilt Control (Desktop & iPhone) -->
     <div id="pitch-controls" class="hud-panel" aria-label="Camera pitch angle control">
-      <button type="button" class="pitch-btn" data-move="pitchUp" aria-label="Tilt camera up" title="Tilt Camera Up (T / PageUp)">▲</button>
-      <button type="button" class="pitch-readout" id="btn-pitch-reset" aria-label="Reset camera pitch to level" title="Level Camera (H)">
+      <button type="button" class="pitch-btn" data-move="pitchUp" aria-label="Tilt camera up" title="Tilt Camera Up (↑ / T)">▲</button>
+      <button type="button" class="pitch-readout" id="btn-pitch-reset" aria-label="Reset camera pitch to level" title="Level Camera (Home / H)">
         <span class="pitch-kicker">TILT</span>
         <strong id="pitch-deg">-9°</strong>
       </button>
-      <button type="button" class="pitch-btn" data-move="pitchDown" aria-label="Tilt camera down" title="Tilt Camera Down (G / PageDown)">▼</button>
+      <button type="button" class="pitch-btn" data-move="pitchDown" aria-label="Tilt camera down" title="Tilt Camera Down (↓ / G)">▼</button>
     </div>
 
     <!-- iPhone / Touch Device Controls Overlay (auto-shown on touch screens) -->
@@ -184,8 +187,12 @@
       <div class="touch-right-pad">
         <button type="button" class="touch-btn touch-mode-btn active" id="btn-touch-mode" aria-label="Toggle Spray or Look touch mode">💦 Spray</button>
         <div class="touch-elev-row">
-          <button type="button" class="touch-btn" data-move="up" aria-label="Step up">↑ Up</button>
+          <button type="button" class="touch-btn" data-move="up" aria-label="Step up">↑ High</button>
           <button type="button" class="touch-btn" data-move="down" aria-label="Crouch low">↓ Low</button>
+        </div>
+        <div class="touch-elev-row touch-tilt-row">
+          <button type="button" class="touch-btn" data-move="pitchUp" aria-label="Tilt camera up">▲ Tilt</button>
+          <button type="button" class="touch-btn" data-move="pitchDown" aria-label="Tilt camera down">▼ Tilt</button>
         </div>
       </div>
     </div>
@@ -280,6 +287,58 @@
         <form method="dialog">
           <button type="submit" class="hud-btn">Admire Vessel</button>
         </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Ergonomic Controls Guide Modal Dialog -->
+  <dialog id="controls-dialog" closedby="any" aria-labelledby="controls-title">
+    <div class="modal-shell">
+      <header class="modal-header">
+        <div>
+          <span class="modal-kicker">OPERATOR HANDBOOK</span>
+          <h1 id="controls-title">Optimal Desktop &amp; Mobile Controls</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="modal-close" aria-label="Close controls guide">✕</button>
+        </form>
+      </header>
+      <div class="modal-body">
+        <div class="controls-grid">
+          <div class="controls-group">
+            <h3>Washing &amp; Nozzles</h3>
+            <div class="ctrl-row"><span>Spray Water / Foam</span><kbd>Left-Click (Hold)</kbd></div>
+            <div class="ctrl-row"><span>Select Nozzle</span><kbd>1 – 6</kbd> or <kbd>Shift + Wheel</kbd></div>
+            <div class="ctrl-row"><span>Rotate Flat Fan 90°</span><kbd>R</kbd> or <kbd>Middle-Click</kbd></div>
+            <div class="ctrl-row"><span>Dirt Vision Scan</span><kbd>Tab</kbd> or <kbd>X</kbd></div>
+          </div>
+          <div class="controls-group">
+            <h3>Movement &amp; Camera</h3>
+            <div class="ctrl-row"><span>Walk / Strafe (Hold Shift = Slow)</span><kbd>W A S D</kbd></div>
+            <div class="ctrl-row"><span>Stand High / Crouch Low</span><kbd>Space</kbd> / <kbd>C</kbd></div>
+            <div class="ctrl-row"><span>Free Look (Yaw &amp; Pitch)</span><kbd>Right-Drag</kbd></div>
+            <div class="ctrl-row"><span>Keyboard Tilt Up/Down &amp; Turn</span><kbd>↑ ↓</kbd> / <kbd>← →</kbd> (<kbd>Q E</kbd>)</div>
+            <div class="ctrl-row"><span>Level Camera Pitch</span><kbd>Home</kbd> or <kbd>H</kbd></div>
+            <div class="ctrl-row"><span>Step Closer / Back</span><kbd>Mouse Wheel</kbd></div>
+            <div class="ctrl-row"><span>Quick Camera Vantages</span><kbd>V</kbd></div>
+            <div class="ctrl-row"><span>FPS Pointer-Lock Mode</span><kbd>F</kbd></div>
+          </div>
+          <div class="controls-group">
+            <h3>Menus, Sky &amp; Profiler</h3>
+            <div class="ctrl-row"><span>Shop / Job Contracts</span><kbd>B</kbd> / <kbd>J</kbd></div>
+            <div class="ctrl-row"><span>Cycle Time-of-Day Sky</span><kbd>L</kbd></div>
+            <div class="ctrl-row"><span>Zen Mode (Hide HUD)</span><kbd>Z</kbd></div>
+            <div class="ctrl-row"><span>Sim Speed Slow / Fast / 1×</span><kbd>[</kbd> / <kbd>]</kbd> / <kbd>\</kbd></div>
+            <div class="ctrl-row"><span>Toggle FPS Profiler / Mute</span><kbd>P</kbd> / <kbd>M</kbd></div>
+          </div>
+          <div class="controls-group">
+            <h3>iPhone &amp; Touch</h3>
+            <div class="ctrl-row"><span>1-Finger Drag (Spray Mode)</span><kbd>Aim &amp; Wash</kbd></div>
+            <div class="ctrl-row"><span>1-Finger Drag (Look Mode)</span><kbd>Pan &amp; Tilt</kbd></div>
+            <div class="ctrl-row"><span>2-Finger Drag &amp; Pinch</span><kbd>Orbit &amp; Zoom</kbd></div>
+            <div class="ctrl-row"><span>Thumb Pads</span><kbd>Walk · High/Low · Tilt</kbd></div>
+          </div>
+        </div>
       </div>
     </div>
   </dialog>

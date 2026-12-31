@@ -45,6 +45,8 @@ export class DebugHUD {
     this.msValue = document.getElementById('dbg-ms');
     this.callsValue = document.getElementById('dbg-calls');
     this.trisValue = document.getElementById('dbg-tris');
+    this.culledValue = document.getElementById('dbg-culled');
+    this.resValue = document.getElementById('dbg-res');
     this.dropsValue = document.getElementById('dbg-drops');
     this.mistValue = document.getElementById('dbg-mist');
     this.speedLabel = document.getElementById('dbg-speed-label');
@@ -145,7 +147,7 @@ export class DebugHUD {
     }
   }
 
-  recordFrame(rawDtSec, renderer, waterStats) {
+  recordFrame(rawDtSec, renderer, stats) {
     const ms = Math.max(0.1, rawDtSec * 1000);
     this.frameTimes[this.frameCursor] = ms;
     this.frameCursor = (this.frameCursor + 1) % this.frameTimes.length;
@@ -174,7 +176,7 @@ export class DebugHUD {
 
     if (this.fpsValue) {
       this.fpsValue.textContent = `${fps} FPS`;
-      this.fpsValue.className = `dbg-fps-num ${fps >= 52 ? 'good' : fps >= 30 ? 'warn' : 'bad'}`;
+      this.fpsValue.className = `dbg-fps-num ${fps >= 45 ? 'good' : fps >= 30 ? 'warn' : 'bad'}`;
     }
     if (this.lowFpsValue) this.lowFpsValue.textContent = `${lowFps}`;
     if (this.msValue) this.msValue.textContent = `${avgMs.toFixed(1)} ms`;
@@ -186,9 +188,11 @@ export class DebugHUD {
         this.trisValue.textContent = tris >= 1000 ? `${(tris / 1000).toFixed(1)}k` : String(tris);
       }
     }
-    if (waterStats) {
-      if (this.dropsValue) this.dropsValue.textContent = String(waterStats.droplets);
-      if (this.mistValue) this.mistValue.textContent = String(waterStats.mist);
+    if (stats) {
+      if (this.dropsValue) this.dropsValue.textContent = String(stats.droplets ?? 0);
+      if (this.mistValue) this.mistValue.textContent = String(stats.mist ?? 0);
+      if (this.culledValue) this.culledValue.textContent = String(stats.culled ?? 0);
+      if (this.resValue) this.resValue.textContent = `${Math.round((stats.resScale ?? 1) * 100)}%`;
     }
 
     if (this.expanded && this.ctx) {
@@ -202,13 +206,13 @@ export class DebugHUD {
     const h = this.canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle 60 FPS (16.7ms) and 30 FPS (33.3ms) reference lines
-    ctx.strokeStyle = 'rgba(148, 197, 232, 0.16)';
+    // Subtle 45 FPS target line (22.2ms)
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.25)';
     ctx.lineWidth = 1;
-    const y60 = h - (16.67 / 45) * h;
+    const y45 = h - (22.22 / 45) * h;
     ctx.beginPath();
-    ctx.moveTo(0, y60);
-    ctx.lineTo(w, y60);
+    ctx.moveTo(0, y45);
+    ctx.lineTo(w, y45);
     ctx.stroke();
 
     const len = this.frameTimes.length;
@@ -220,7 +224,7 @@ export class DebugHUD {
       const norm = Math.min(1, ms / 45);
       const bh = Math.max(2, norm * h);
       const fps = 1000 / ms;
-      ctx.fillStyle = fps >= 52 ? '#4ade80' : fps >= 30 ? '#fbbf24' : '#f87171';
+      ctx.fillStyle = fps >= 45 ? '#4ade80' : fps >= 30 ? '#fbbf24' : '#f87171';
       ctx.fillRect(i * barW, h - bh, Math.max(1.4, barW - 0.8), bh);
     }
   }

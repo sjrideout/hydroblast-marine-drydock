@@ -268,11 +268,14 @@ export class CameraRig {
     this.domElement.addEventListener('touchcancel', endTouch, { passive: true });
 
     this.domElement.addEventListener('wheel', (e) => {
-      if (e.shiftKey) return;
       e.preventDefault();
-      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+      if (e.shiftKey) {
+        if (this.onCycleNozzle) this.onCycleNozzle(Math.sign(e.deltaY));
+        return;
+      }
+      _camForward.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
       const step = -Math.sign(e.deltaY) * 0.48;
-      this.camera.position.addScaledVector(forward, step);
+      this.camera.position.addScaledVector(_camForward, step);
       this.targetEyeHeight = THREE.MathUtils.clamp(this.camera.position.y, 0.55, 5.4);
       this.eyeHeight = this.targetEyeHeight;
       this._clampBounds();
@@ -280,8 +283,8 @@ export class CameraRig {
   }
 
   _applyRotation() {
-    const euler = new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ');
-    this.camera.quaternion.setFromEuler(euler);
+    _camEuler.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.camera.quaternion.setFromEuler(_camEuler);
   }
 
   _clampBounds() {
@@ -319,38 +322,38 @@ export class CameraRig {
       return;
     }
 
+    // Optimal ergonomic keyboard camera look: Arrow Keys (←/→ yaw, ↑/↓ pitch) + Q/E & T/G aliases!
     const turnSpeed = 1.65;
-    if (this.keys.has('KeyQ')) this.yaw += turnSpeed * dt;
-    if (this.keys.has('KeyE')) this.yaw -= turnSpeed * dt;
+    if (this.keys.has('KeyQ') || this.keys.has('ArrowLeft')) this.yaw += turnSpeed * dt;
+    if (this.keys.has('KeyE') || this.keys.has('ArrowRight')) this.yaw -= turnSpeed * dt;
 
-    // Dedicated Camera Pitch (Tilt Up / Down) controls: T/PageUp, G/PageDown, or on-screen buttons!
     const pitchSpeed = 1.35;
-    if (this.keys.has('KeyT') || this.keys.has('PageUp') || this.virtualInput.pitchUp) {
+    if (this.keys.has('ArrowUp') || this.keys.has('KeyT') || this.keys.has('PageUp') || this.virtualInput.pitchUp) {
       this.pitch = THREE.MathUtils.clamp(this.pitch + pitchSpeed * dt, -1.25, 1.15);
     }
-    if (this.keys.has('KeyG') || this.keys.has('PageDown') || this.virtualInput.pitchDown) {
+    if (this.keys.has('ArrowDown') || this.keys.has('KeyG') || this.keys.has('PageDown') || this.virtualInput.pitchDown) {
       this.pitch = THREE.MathUtils.clamp(this.pitch - pitchSpeed * dt, -1.25, 1.15);
     }
-    if (this.keys.has('KeyH')) {
+    if (this.keys.has('Home') || this.keys.has('KeyH')) {
       this.pitch += (0 - this.pitch) * Math.min(1, dt * 12);
     }
 
     this._applyRotation();
 
-    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    _camForward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    _camRight.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
 
-    const move = new THREE.Vector3();
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.virtualInput.forward) move.add(forward);
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.virtualInput.back) move.sub(forward);
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.virtualInput.right) move.add(right);
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.virtualInput.left) move.sub(right);
+    _camMove.set(0, 0, 0);
+    if (this.keys.has('KeyW') || this.virtualInput.forward) _camMove.add(_camForward);
+    if (this.keys.has('KeyS') || this.virtualInput.back) _camMove.sub(_camForward);
+    if (this.keys.has('KeyD') || this.virtualInput.right) _camMove.add(_camRight);
+    if (this.keys.has('KeyA') || this.virtualInput.left) _camMove.sub(_camRight);
 
-    this.isMoving = move.lengthSq() > 0.001;
+    this.isMoving = _camMove.lengthSq() > 0.001;
     if (this.isMoving) {
-      move.normalize();
+      _camMove.normalize();
       const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 2.4 : 4.2;
-      this.camera.position.addScaledVector(move, speed * dt);
+      this.camera.position.addScaledVector(_camMove, speed * dt);
     }
 
     if (this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.virtualInput.down) {
@@ -364,3 +367,8 @@ export class CameraRig {
     this._clampBounds();
   }
 }
+
+const _camForward = new THREE.Vector3();
+const _camRight = new THREE.Vector3();
+const _camMove = new THREE.Vector3();
+const _camEuler = new THREE.Euler(0, 0, 0, 'YXZ');

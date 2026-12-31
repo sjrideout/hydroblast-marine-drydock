@@ -506,7 +506,7 @@ export class WaterSystem {
     this.sunDir.copy(dir).normalize();
     this.jetMat.uniforms.uSunDir.value.copy(this.sunDir);
     this.mistMat.uniforms.uSunDir.value.copy(this.sunDir);
-    this.mistMat.uniforms.uSunColor.value.setRGB(sunColorRgb[0], sunColorRgb[1], sunColorRgb[2]);
+    this.mistMat.uniforms.uSunColor.value.set(sunColorRgb[0], sunColorRgb[1], sunColorRgb[2]);
   }
 
   _initSlipwayWetness() {
@@ -918,11 +918,15 @@ export class WaterSystem {
       this.dropAlpha[i] = (1.0 - t * t) * 0.9;
     }
 
-    this.dropletPoints.geometry.attributes.position.needsUpdate = true;
-    this.dropletPoints.geometry.attributes.aSize.needsUpdate = true;
-    this.dropletPoints.geometry.attributes.aAlpha.needsUpdate = true;
-    this.dropletPoints.geometry.attributes.aColor.needsUpdate = true;
-    this.dropletPoints.geometry.attributes.aKind.needsUpdate = true;
+    const dropsChanged = activeDropCount > 0 || (this.activeDroplets || 0) > 0;
+    this.dropletPoints.visible = activeDropCount > 0;
+    if (dropsChanged) {
+      this.dropletPoints.geometry.attributes.position.needsUpdate = true;
+      this.dropletPoints.geometry.attributes.aSize.needsUpdate = true;
+      this.dropletPoints.geometry.attributes.aAlpha.needsUpdate = true;
+      this.dropletPoints.geometry.attributes.aColor.needsUpdate = true;
+      this.dropletPoints.geometry.attributes.aKind.needsUpdate = true;
+    }
 
     // 5. Integrate volumetric mist sprites
     let activeMistCount = 0;
@@ -952,12 +956,16 @@ export class WaterSystem {
       this.mistSize[i] = this.mistBaseSize[i] * (0.45 + t * 1.65);
     }
 
+    const mistChanged = activeMistCount > 0 || (this.activeMist || 0) > 0;
     this.activeDroplets = activeDropCount;
     this.activeMist = activeMistCount;
+    this.mistPoints.visible = activeMistCount > 0;
 
-    this.mistPoints.geometry.attributes.position.needsUpdate = true;
-    this.mistPoints.geometry.attributes.aSize.needsUpdate = true;
-    this.mistPoints.geometry.attributes.aAlpha.needsUpdate = true;
+    if (mistChanged) {
+      this.mistPoints.geometry.attributes.position.needsUpdate = true;
+      this.mistPoints.geometry.attributes.aSize.needsUpdate = true;
+      this.mistPoints.geometry.attributes.aAlpha.needsUpdate = true;
+    }
 
     // 6. Animate expanding slipway puddle ripples
     for (let i = 0; i < this.maxRipples; i++) {

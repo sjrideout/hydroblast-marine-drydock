@@ -296,6 +296,44 @@ export class AudioEngine {
     });
   }
 
+  playClumpPop() {
+    if (!this.initialized || !this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    const startFreq = 260 + Math.random() * 140;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(95, now + 0.048);
+    gain.gain.setValueAtTime(0.065, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.052);
+    osc.connect(gain);
+    gain.connect(this.nodes.master);
+    osc.start(now);
+    osc.stop(now + 0.056);
+  }
+
+  playSurpriseChime() {
+    this.ensureInit();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = [659.25, 880, 1174.66, 1567.98]; // E5 -> A5 -> D6 -> G6 sparkling treasure arpeggio
+    notes.forEach((freq, idx) => {
+      const t = now + idx * 0.06;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.16 / (1 + idx * 0.25), t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      osc.connect(gain);
+      gain.connect(this.nodes.master);
+      osc.start(t);
+      osc.stop(t + 0.58);
+    });
+  }
+
   playJobCompleteFanfare() {
     this.ensureInit();
     if (!this.ctx || this.muted) return;
