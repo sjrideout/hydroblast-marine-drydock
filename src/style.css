@@ -1453,3 +1453,308 @@ body.zen-mode .zen-exit-pill {
   white-space: nowrap;
 }
 
+/* =====================================================================
+   MINIMALIST, ZERO-OVERLAP HUD REDESIGN (Desktop + iPhone Landscape/Portrait)
+   ===================================================================== */
+
+.hidden {
+  display: none !important;
+}
+
+/* Top-left collapsible job pill */
+.hud-top-left {
+  padding: 6px 10px !important;
+  width: auto !important;
+  min-width: 190px;
+  max-width: min(290px, 44vw);
+  border-radius: 14px !important;
+}
+
+.job-summary-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.job-summary-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hud-top-left .job-title {
+  font-size: 13px !important;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.hud-top-left .progress-track {
+  height: 5px;
+  margin: 0;
+}
+
+.hud-top-left .clean-badge {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent-cyan);
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.job-chevron {
+  font-size: 11px;
+  opacity: 0.7;
+  transition: transform 0.18s ease;
+}
+
+.hud-top-left:not(.collapsed) .job-chevron {
+  transform: rotate(180deg);
+}
+
+.hud-top-left.collapsed .job-details {
+  display: none;
+}
+
+.job-details {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.job-details .job-kicker {
+  font-size: 10px;
+}
+
+.job-details .parts-list {
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+/* Top-right compact primary bar + More popover */
+.hud-top-right {
+  padding: 6px 8px !important;
+  width: auto !important;
+  max-width: min(420px, 54vw);
+  border-radius: 14px !important;
+  position: fixed;
+  z-index: 30;
+}
+
+.top-right-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.top-right-row .cash-amount {
+  font-size: 15px !important;
+  font-weight: 800;
+  padding: 0 6px 0 4px;
+  white-space: nowrap;
+}
+
+.top-right-row .hud-btn {
+  padding: 5px 9px;
+  font-size: 12px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+
+.more-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 248px;
+  background: rgba(11, 22, 34, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 14px;
+  padding: 10px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+  z-index: 40;
+}
+
+.more-rig-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+}
+
+.more-rig-chip strong {
+  color: var(--accent-cyan);
+  font-size: 11px;
+}
+
+.more-menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.more-menu-grid .hud-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 7px 8px;
+  font-size: 12px;
+}
+
+/* Sleek bottom nozzle dock */
+.hud-bottom {
+  gap: 4px !important;
+  bottom: max(10px, env(safe-area-inset-bottom)) !important;
+}
+
+.hud-bottom .pressure-strip {
+  padding: 4px 10px !important;
+  border-radius: 10px !important;
+}
+
+.hud-bottom .pressure-meta {
+  font-size: 11px !important;
+  margin-bottom: 3px !important;
+}
+
+.hud-bottom .pressure-track {
+  height: 3px !important;
+}
+
+.hud-bottom .nozzle-rack-row {
+  padding: 5px 6px !important;
+  border-radius: 14px !important;
+  gap: 5px !important;
+}
+
+.hud-bottom .controls-hint {
+  font-size: 10px;
+  opacity: 0.72;
+  gap: 10px;
+  margin-top: 0;
+}
+
+/* Hide desktop pitch widget & kbd hints on touch / smaller screens */
+@media (pointer: coarse), (hover: none), (max-width: 1024px) {
+  #pitch-controls {
+    display: none !important;
+  }
+
+  .hud-btn kbd,
+  .orient-btn kbd,
+  .controls-hint {
+    display: none !important;
+  }
+}
+
+/* Compact touch controls — tucked cleanly into bottom corners, never overlapping HUD */
+@media (pointer: coarse), (hover: none) {
+  .touch-dpad {
+    width: 108px !important;
+    height: 108px !important;
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    left: max(10px, env(safe-area-inset-left)) !important;
+  }
+
+  .touch-dpad .touch-btn {
+    width: 34px !important;
+    height: 34px !important;
+    font-size: 13px !important;
+    background: rgba(11, 22, 34, 0.58) !important;
+  }
+
+  .touch-right-pad {
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    right: max(10px, env(safe-area-inset-right)) !important;
+    gap: 6px !important;
+  }
+
+  .touch-mode-btn {
+    padding: 8px 12px !important;
+    font-size: 12px !important;
+    min-width: 82px !important;
+  }
+
+  .touch-elev-row {
+    gap: 6px !important;
+  }
+
+  .touch-elev-row .touch-btn {
+    width: 38px !important;
+    height: 34px !important;
+    padding: 0 !important;
+    font-size: 14px !important;
+    background: rgba(11, 22, 34, 0.58) !important;
+  }
+}
+
+/* iPhone Landscape & short viewports: ultra-slim single-row top & bottom bars */
+@media (max-height: 520px) {
+  .hud-top-left {
+    top: max(6px, env(safe-area-inset-top)) !important;
+    left: max(8px, env(safe-area-inset-left)) !important;
+    min-width: 150px;
+    max-width: 40vw;
+    padding: 5px 8px !important;
+  }
+
+  .hud-top-right {
+    top: max(6px, env(safe-area-inset-top)) !important;
+    right: max(8px, env(safe-area-inset-right)) !important;
+    padding: 4px 6px !important;
+  }
+
+  .top-right-row .hud-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+
+  .top-right-row .cash-amount {
+    font-size: 13px !important;
+  }
+
+  .hud-bottom {
+    bottom: max(6px, env(safe-area-inset-bottom)) !important;
+    max-width: calc(100vw - 240px) !important;
+  }
+
+  .hud-bottom .pressure-strip {
+    display: none !important;
+  }
+
+  .hud-bottom .nozzle-btn,
+  .hud-bottom .orient-btn {
+    min-width: 40px !important;
+    padding: 4px 6px !important;
+    font-size: 11px !important;
+  }
+
+  .hud-bottom .controls-hint {
+    display: none !important;
+  }
+}
+
+

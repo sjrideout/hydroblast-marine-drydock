@@ -29,46 +29,35 @@
 
   <!-- HUD Overlay -->
   <div id="hud">
-    <!-- Top Left: Job Progress & Sub-part Checklist -->
-    <section class="hud-panel hud-top-left" aria-label="Job progress">
-      <div class="job-header">
-        <div>
-          <div class="job-kicker" id="job-subtitle">Haul-Out on Boat Trailer</div>
+    <!-- Top Left: Slim Collapsible Job Pill (expands for parts checklist & relics) -->
+    <section class="hud-panel hud-top-left collapsed" id="job-panel" aria-label="Job progress">
+      <button type="button" class="job-summary-btn" id="btn-job-details" aria-expanded="false" title="Show/hide job checklist">
+        <div class="job-summary-main">
           <h1 class="job-title" id="job-title">Center Console Fishing Boat</h1>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overall-bar-wrap">
+            <div class="progress-fill" id="overall-bar"></div>
+          </div>
         </div>
         <div class="clean-badge">
           <span id="overall-pct">0.0%</span>
-          <small>CLEAN</small>
         </div>
-      </div>
+        <span class="job-chevron" aria-hidden="true">▾</span>
+      </button>
 
-      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overall-bar-wrap">
-        <div class="progress-fill" id="overall-bar"></div>
+      <div class="job-details" id="job-details">
+        <div class="job-kicker" id="job-subtitle">Haul-Out on Boat Trailer</div>
+        <div class="flow-row">
+          <span class="flow-pill" id="flow-pill">1.0× FLOW</span>
+          <span class="discovery-pill" id="discovery-pill" title="Uncover hidden relics buried under thick grime clumps">🔍 0/3 Hidden</span>
+        </div>
+        <div class="parts-list" id="parts-list"></div>
       </div>
-
-      <div class="flow-row">
-        <span class="flow-pill" id="flow-pill">1.0× FLOW</span>
-        <span class="discovery-pill" id="discovery-pill" title="Uncover hidden relics buried under thick grime clumps">🔍 0/3 Hidden</span>
-        <button type="button" class="mini-link" id="btn-compare" title="Before / After Photo Comparison">📷 Before / After</button>
-      </div>
-
-      <div class="parts-list" id="parts-list"></div>
     </section>
 
-    <!-- Top Right: Bank, Equipment Status & Action Buttons -->
+    <!-- Top Right: Compact Primary Bar + More Menu Popover -->
     <section class="hud-panel hud-top-right" aria-label="Bank and controls">
-      <div class="bank-row">
-        <div class="cash-display">
-          <span class="cash-label">BALANCE</span>
-          <span class="cash-amount" id="cash-display">$0</span>
-        </div>
-        <div class="rig-chip">
-          <span id="washer-name">HarborCraft 1800</span>
-          <strong id="washer-psi">1,800 PSI · 1.8 GPM</strong>
-        </div>
-      </div>
-
-      <div class="action-buttons">
+      <div class="top-right-row">
+        <span class="cash-amount" id="cash-display" title="Balance">$0</span>
         <button type="button" class="hud-btn btn-accent" id="btn-shop" title="Equipment Shop (B)">
           <span>Shop</span><kbd>B</kbd>
         </button>
@@ -78,32 +67,51 @@
         <button type="button" class="hud-btn" id="btn-vision" title="Pulse Dirt Vision (Tab / X)">
           <span>Scan</span><kbd>Tab</kbd>
         </button>
-        <button type="button" class="hud-btn" id="btn-view" title="Cycle Quick Camera Vantage (V)">
-          <span id="view-btn-label">View</span><kbd>V</kbd>
+        <button type="button" class="hud-btn btn-icon" id="btn-more-menu" aria-expanded="false" aria-label="More options" title="More options">
+          <span>☰</span>
         </button>
-        <button type="button" class="hud-btn" id="btn-lighting" title="Cycle Time of Day Lighting (L)">
-          <span id="lighting-btn-label">☀ Day</span><kbd>L</kbd>
-        </button>
-        <button type="button" class="hud-btn" id="btn-fps" title="Toggle First-Person Look (F)">
-          <span id="fps-btn-label">FPS</span><kbd>F</kbd>
-        </button>
-        <button type="button" class="hud-btn btn-icon" id="btn-zen" aria-label="Toggle Minimalist Zen HUD" title="Zen Mode (Z)">
-          <span>👁</span>
-        </button>
-        <button type="button" class="hud-btn btn-icon" id="btn-mute" aria-label="Toggle Sound" title="Mute / Unmute (M)">
-          <span id="mute-icon">🔊</span>
-        </button>
-        <button type="button" class="hud-btn btn-icon" id="btn-controls" aria-label="Controls Guide" title="Controls Guide (?)">
-          <span>?</span>
-        </button>
+      </div>
+
+      <!-- Secondary Actions Popover (hidden until ☰ tapped) -->
+      <div class="more-menu hidden" id="more-menu" role="menu">
+        <div class="more-rig-chip">
+          <span id="washer-name">HarborCraft 1800</span>
+          <strong id="washer-psi">1,800 PSI · 1.8 GPM</strong>
+        </div>
+        <div class="more-menu-grid">
+          <button type="button" class="hud-btn" id="btn-view" title="Cycle Quick Camera Vantage (V)">
+            <span id="view-btn-label">View</span><kbd>V</kbd>
+          </button>
+          <button type="button" class="hud-btn" id="btn-lighting" title="Cycle Time of Day Lighting (L)">
+            <span id="lighting-btn-label">☀ Day</span><kbd>L</kbd>
+          </button>
+          <button type="button" class="hud-btn" id="btn-compare" title="Before / After Photo Comparison">
+            <span>📷 Compare</span>
+          </button>
+          <button type="button" class="hud-btn" id="btn-fps" title="Toggle First-Person Look (F)">
+            <span id="fps-btn-label">FPS</span><kbd>F</kbd>
+          </button>
+          <button type="button" class="hud-btn" id="btn-zen" title="Zen Mode (Z)">
+            <span>👁 Zen</span><kbd>Z</kbd>
+          </button>
+          <button type="button" class="hud-btn" id="btn-mute" title="Mute / Unmute (M)">
+            <span id="mute-icon">🔊</span><span>Audio</span><kbd>M</kbd>
+          </button>
+          <button type="button" class="hud-btn" id="btn-perf-toggle" title="Toggle Performance HUD (P)">
+            <span>📊 Perf</span><kbd>P</kbd>
+          </button>
+          <button type="button" class="hud-btn" id="btn-controls" title="Controls Guide (?)">
+            <span>? Controls</span>
+          </button>
+        </div>
       </div>
     </section>
 
     <!-- Floating Part Completion / Cash Toast Stack -->
     <div id="toast-stack" aria-live="polite"></div>
 
-    <!-- Bottom Left: FPS Profiler & Time-Scale Simulation Debugger -->
-    <aside class="hud-panel hud-debug" id="debug-panel" aria-label="Performance debugger and simulation speed">
+    <!-- Performance Profiler & Time-Scale Debugger (hidden by default; toggle via ☰ -> Perf or P) -->
+    <aside class="hud-panel hud-debug hidden" id="debug-panel" aria-label="Performance debugger and simulation speed">
       <div class="dbg-header">
         <div class="dbg-title-row">
           <span class="dbg-fps-num good" id="dbg-fps">60 FPS</span>
@@ -136,7 +144,7 @@
       </div>
     </aside>
 
-    <!-- Bottom Center: Nozzle Rack & Real-Time Hydraulic Pressure Gauge -->
+    <!-- Bottom Center: Sleek Compact Nozzle Dock with integrated PSI line -->
     <section class="hud-bottom" aria-label="Nozzle selector and hydraulic readout">
       <div class="pressure-strip">
         <div class="pressure-meta">
@@ -159,14 +167,13 @@
 
       <div class="controls-hint">
         <span><kbd>LMB</kbd> Spray</span>
-        <span><kbd>RMB Drag</kbd> / <kbd>Arrows</kbd> Look &amp; Tilt</span>
+        <span><kbd>RMB</kbd> Look</span>
         <span><kbd>WASD</kbd> Walk</span>
-        <span><kbd>Space / C</kbd> Height</span>
-        <span><kbd>?</kbd> All Controls</span>
+        <span><kbd>?</kbd> Controls</span>
       </div>
     </section>
 
-    <!-- Camera Pitch / Tilt Control (Desktop & iPhone) -->
+    <!-- Camera Pitch / Tilt Control (Desktop only; hidden on touch/small screens) -->
     <div id="pitch-controls" class="hud-panel" aria-label="Camera pitch angle control">
       <button type="button" class="pitch-btn" data-move="pitchUp" aria-label="Tilt camera up" title="Tilt Camera Up (↑ / T)">▲</button>
       <button type="button" class="pitch-readout" id="btn-pitch-reset" aria-label="Reset camera pitch to level" title="Level Camera (Home / H)">
@@ -176,7 +183,7 @@
       <button type="button" class="pitch-btn" data-move="pitchDown" aria-label="Tilt camera down" title="Tilt Camera Down (↓ / G)">▼</button>
     </div>
 
-    <!-- iPhone / Touch Device Controls Overlay (auto-shown on touch screens) -->
+    <!-- iPhone / Touch Device Controls Overlay (auto-shown on touch screens only) -->
     <div id="touch-controls" aria-label="Touch movement and camera controls">
       <div class="touch-dpad">
         <button type="button" class="touch-btn dpad-up" data-move="forward" aria-label="Walk forward">▲</button>
@@ -187,12 +194,8 @@
       <div class="touch-right-pad">
         <button type="button" class="touch-btn touch-mode-btn active" id="btn-touch-mode" aria-label="Toggle Spray or Look touch mode">💦 Spray</button>
         <div class="touch-elev-row">
-          <button type="button" class="touch-btn" data-move="up" aria-label="Step up">↑ High</button>
-          <button type="button" class="touch-btn" data-move="down" aria-label="Crouch low">↓ Low</button>
-        </div>
-        <div class="touch-elev-row touch-tilt-row">
-          <button type="button" class="touch-btn" data-move="pitchUp" aria-label="Tilt camera up">▲ Tilt</button>
-          <button type="button" class="touch-btn" data-move="pitchDown" aria-label="Tilt camera down">▼ Tilt</button>
+          <button type="button" class="touch-btn" data-move="up" aria-label="Step up">↑</button>
+          <button type="button" class="touch-btn" data-move="down" aria-label="Crouch low">↓</button>
         </div>
       </div>
     </div>

@@ -71,7 +71,11 @@ export class DebugHUD {
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (e.code === 'KeyP') {
-        this.toggleExpanded();
+        if (this.panel.classList.contains('hidden')) {
+          this.panel.classList.remove('hidden');
+        } else {
+          this.panel.classList.add('hidden');
+        }
       } else if (e.code === 'BracketLeft') {
         this.stepPreset(-1);
       } else if (e.code === 'BracketRight') {

@@ -241,6 +241,48 @@ class HydroBlastGame {
     this.ui.fpsBtn.addEventListener('click', () => this.cameraRig.requestFPSLock());
     this.ui.muteBtn.addEventListener('click', () => this.toggleMute());
 
+    // Collapsible top-left job checklist pill
+    const jobPanel = document.getElementById('job-panel');
+    const jobDetailsBtn = document.getElementById('btn-job-details');
+    if (jobPanel && jobDetailsBtn) {
+      jobDetailsBtn.addEventListener('click', () => {
+        const isCollapsed = jobPanel.classList.toggle('collapsed');
+        jobDetailsBtn.setAttribute('aria-expanded', String(!isCollapsed));
+      });
+    }
+
+    // Compact More Menu popover (secondary controls)
+    const moreBtn = document.getElementById('btn-more-menu');
+    const moreMenu = document.getElementById('more-menu');
+    const closeMoreMenu = () => {
+      if (moreMenu) moreMenu.classList.add('hidden');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
+    };
+    if (moreBtn && moreMenu) {
+      moreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = moreMenu.classList.toggle('hidden');
+        moreBtn.setAttribute('aria-expanded', String(!isHidden));
+      });
+      moreMenu.addEventListener('click', (e) => {
+        if (e.target.closest('button')) closeMoreMenu();
+      });
+      window.addEventListener('pointerdown', (e) => {
+        if (!moreMenu.classList.contains('hidden') && !e.target.closest('#more-menu') && !e.target.closest('#btn-more-menu')) {
+          closeMoreMenu();
+        }
+      });
+    }
+
+    // Perf HUD toggle (hidden by default to keep viewport uncluttered)
+    const perfToggleBtn = document.getElementById('btn-perf-toggle');
+    if (perfToggleBtn) {
+      perfToggleBtn.addEventListener('click', () => {
+        const panel = document.getElementById('debug-panel');
+        if (panel) panel.classList.toggle('hidden');
+      });
+    }
+
     // Interactive Before/After split slider
     this.ui.compareSlider.addEventListener('input', (e) => {
       const pct = Number(e.target.value);
