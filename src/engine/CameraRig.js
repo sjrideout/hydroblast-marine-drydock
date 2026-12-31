@@ -27,7 +27,9 @@ export class CameraRig {
       left: false,
       right: false,
       up: false,
-      down: false
+      down: false,
+      pitchUp: false,
+      pitchDown: false
     };
 
     this.isPointerLocked = false;
@@ -264,6 +266,15 @@ export class CameraRig {
     this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 0.52, 5.5);
   }
 
+  resetPitch() {
+    this.pitch = 0;
+    this._applyRotation();
+  }
+
+  getPitchDegrees() {
+    return Math.round(THREE.MathUtils.radToDeg(this.pitch));
+  }
+
   update(dt, paused = false) {
     if (paused) {
       this.isMoving = false;
@@ -273,6 +284,18 @@ export class CameraRig {
     const turnSpeed = 1.65;
     if (this.keys.has('KeyQ')) this.yaw += turnSpeed * dt;
     if (this.keys.has('KeyE')) this.yaw -= turnSpeed * dt;
+
+    // Dedicated Camera Pitch (Tilt Up / Down) controls: T/PageUp, G/PageDown, or on-screen buttons!
+    const pitchSpeed = 1.35;
+    if (this.keys.has('KeyT') || this.keys.has('PageUp') || this.virtualInput.pitchUp) {
+      this.pitch = THREE.MathUtils.clamp(this.pitch + pitchSpeed * dt, -1.25, 1.15);
+    }
+    if (this.keys.has('KeyG') || this.keys.has('PageDown') || this.virtualInput.pitchDown) {
+      this.pitch = THREE.MathUtils.clamp(this.pitch - pitchSpeed * dt, -1.25, 1.15);
+    }
+    if (this.keys.has('KeyH')) {
+      this.pitch += (0 - this.pitch) * Math.min(1, dt * 12);
+    }
 
     this._applyRotation();
 

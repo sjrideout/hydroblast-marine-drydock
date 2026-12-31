@@ -982,6 +982,78 @@ dialog::backdrop {
   margin: 2px 0 0;
 }
 
+/* Camera Pitch / Tilt Control (Desktop & iPhone) */
+#pitch-controls {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  z-index: 33;
+}
+
+.pitch-btn {
+  appearance: none;
+  border: 1px solid rgba(148, 197, 232, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+  width: 44px;
+  height: 36px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+.pitch-btn:hover, .pitch-btn.pressed, .pitch-btn:active {
+  background: rgba(56, 189, 248, 0.34);
+  border-color: #38bdf8;
+}
+
+.pitch-btn.pressed, .pitch-btn:active {
+  transform: scale(0.95);
+}
+
+.pitch-readout {
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  border-radius: 8px;
+  width: 44px;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pitch-readout:hover {
+  background: rgba(56, 189, 248, 0.18);
+}
+
+.pitch-kicker {
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+  font-weight: 700;
+}
+
+#pitch-deg {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Touch-friendly canvas & iPhone Safe-Area Support */
 #canvas-container, #canvas-container canvas {
   touch-action: none;
@@ -1062,6 +1134,15 @@ dialog::backdrop {
 @media (pointer: coarse), (max-width: 820px) {
   #touch-controls {
     display: flex;
+  }
+  #pitch-controls {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(218px + env(safe-area-inset-bottom));
+    padding: 5px;
+  }
+  .pitch-btn {
+    width: 42px;
+    height: 36px;
   }
   #reticle {
     opacity: 0.72;

@@ -43,19 +43,21 @@ void main() {
   vec4 upL = texture2D(uPrevMask, aboveL);
   vec4 upR = texture2D(uPrevMask, aboveR);
 
-  // Water drips down strongly where thick wetness (> 0.35) exists above
+  // Water only runs downward when thicker than capillary surface-tension retention (> 0.44)
   float inflowWet = max(upC.b, 0.5 * (upL.b + upR.b));
-  float dripRate = smoothstep(0.32, 0.95, inflowWet) * uDt * 1.35;
-  float newWet = max(cur.b, mix(cur.b, inflowWet * 0.96, clamp(dripRate, 0.0, 0.45)));
+  float excessWet = max(0.0, inflowWet - 0.44);
+  float dripRate = smoothstep(0.44, 0.96, inflowWet) * uDt * 1.45;
+  float newWet = max(cur.b, mix(cur.b, inflowWet * 0.94, clamp(dripRate, 0.0, 0.42)));
 
-  // Slow realistic evaporation
-  newWet = max(0.0, newWet - uDt * 0.018);
+  // Drain thick pooled film faster while remaining thin dampness evaporates steadily in coastal sun
+  float drainLoss = max(0.0, newWet - 0.44) * uDt * 0.14;
+  newWet = max(0.0, newWet - drainLoss - uDt * 0.032);
 
   // Soap creeps downward more slowly than pure water and gently dissipates
   float inflowSoap = upC.a;
-  float soapDrip = smoothstep(0.38, 0.95, inflowSoap) * uDt * 0.38;
-  float newSoap = max(cur.a, mix(cur.a, inflowSoap * 0.97, clamp(soapDrip, 0.0, 0.25)));
-  newSoap = max(0.0, newSoap - uDt * 0.012);
+  float soapDrip = smoothstep(0.42, 0.95, inflowSoap) * uDt * 0.35;
+  float newSoap = max(cur.a, mix(cur.a, inflowSoap * 0.96, clamp(soapDrip, 0.0, 0.24)));
+  newSoap = max(0.0, newSoap - uDt * 0.016);
 
   gl_FragColor = vec4(cur.r, cur.g, clamp(newWet, 0.0, 1.0), clamp(newSoap, 0.0, 1.0));
 }
@@ -624,6 +626,7 @@ export class DirtSimulation {
 
       s.swap();
       s.hasActiveWater = true;
+      s.wetRemainingSec = 36.0;
 
       // Update bound material uniform immediately
       if (s.onMaskSwapped) s.onMaskSwapped(s.readRT.texture);
@@ -652,6 +655,14 @@ export class DirtSimulation {
         s.completionFlash = Math.max(0, s.completionFlash - dt * 1.45);
       }
       if (!runDrip || !s.hasActiveWater) continue;
+
+      if (typeof s.wetRemainingSec === 'number') {
+        s.wetRemainingSec -= dripDt;
+        if (s.wetRemainingSec <= 0) {
+          s.hasActiveWater = false;
+          continue;
+        }
+      }
 
       this.dripMat.uniforms.uPrevMask.value = s.readRT.texture;
       this.dripMat.uniforms.uTexelSize.value.set(1 / s.resolution, 1 / s.resolution);

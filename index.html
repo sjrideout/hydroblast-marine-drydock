@@ -136,12 +136,23 @@
       <div class="controls-hint">
         <span><kbd>LMB</kbd> Spray</span>
         <span><kbd>RMB Drag</kbd> / <kbd>Q E</kbd> Look</span>
+        <span><kbd>T G</kbd> Tilt</span>
         <span><kbd>WASD</kbd> Walk</span>
         <span><kbd>Space</kbd> / <kbd>C</kbd> Up / Crouch</span>
         <span><kbd>[ ]</kbd> Slow / Fast</span>
         <span><kbd>P</kbd> Debug</span>
       </div>
     </section>
+
+    <!-- Camera Pitch / Tilt Control (Desktop & iPhone) -->
+    <div id="pitch-controls" class="hud-panel" aria-label="Camera pitch angle control">
+      <button type="button" class="pitch-btn" data-move="pitchUp" aria-label="Tilt camera up" title="Tilt Camera Up (T / PageUp)">▲</button>
+      <button type="button" class="pitch-readout" id="btn-pitch-reset" aria-label="Reset camera pitch to level" title="Level Camera (H)">
+        <span class="pitch-kicker">TILT</span>
+        <strong id="pitch-deg">-9°</strong>
+      </button>
+      <button type="button" class="pitch-btn" data-move="pitchDown" aria-label="Tilt camera down" title="Tilt Camera Down (G / PageDown)">▼</button>
+    </div>
 
     <!-- iPhone / Touch Device Controls Overlay (auto-shown on touch screens) -->
     <div id="touch-controls" aria-label="Touch movement and camera controls">

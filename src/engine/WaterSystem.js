@@ -316,7 +316,9 @@ export class WaterSystem {
 
     this.sprayOpacity = 0;
     this.turboAngle = 0;
-    this.dripTimer = 0;
+    this.wetZones = [];
+    this.totalSurfaceMl = 0;
+    this.totalRunoffMlPerSec = 0;
     this.rippleEmitTimer = 0;
   }
 
@@ -790,6 +792,18 @@ export class WaterSystem {
         this._spawnMist(_spawnPos, _spawnVel, 0.55 + Math.random() * 0.75 * nozzle.mistAmount, 0.55 + Math.random() * 0.75);
       }
 
+      // Deposit real washer flow (GPM -> mL/s) onto the struck vessel surface for physical drainage runoff!
+      // Horizontal upward decks pool more water; vertical hull sides & undersides shed faster.
+      if (hit.object && hit.object.userData && hit.object.userData.washSurface) {
+        const flowMlPerSec = (washer.gpm || 1.8) * 63.09;
+        const slopePool = THREE.MathUtils.clamp(hitNormal.y, 0, 1); // 0 vertical/under, 1 flat top deck
+        const retentionFrac = 0.20 + 0.36 * slopePool;
+        const depositedMl = flowMlPerSec * retentionFrac * dt;
+        const capillaryMl = 12.0 + 18.0 * slopePool; // flat top holds a slightly thicker surface-tension puddle
+        const maxPoolMl = 135.0 + 95.0 * slopePool;
+        this._depositSurfaceWater(hit.point.x, hit.point.y, hit.point.z, depositedMl, capillaryMl, maxPoolMl);
+      }
+
       // Accumulate wet runoff puddle on the concrete slipway below the hit point!
       this.addSlipwayWetness(hit.point.x, hit.point.z, 0.65 + impactSpan * 0.5, 0.055);
       this.rippleEmitTimer += dt;
@@ -814,19 +828,9 @@ export class WaterSystem {
       }
     }
 
-    // 3. Ambient gravity runoff drips falling from the wet hull keel onto the concrete puddles!
-    this.dripTimer += dt;
-    if (this.dripTimer > 0.055 && state.dripBounds) {
-      this.dripTimer = 0;
-      const b = state.dripBounds;
-      _spawnPos.set(
-        THREE.MathUtils.lerp(b.minX, b.maxX, Math.random()),
-        b.y + Math.random() * 0.12,
-        THREE.MathUtils.lerp(b.minZ, b.maxZ, Math.random())
-      );
-      _spawnVel.set((Math.random() - 0.5) * 0.12, -0.35, (Math.random() - 0.5) * 0.12);
-      this._spawnDroplet(_spawnPos, _spawnVel, 0.036, 0.85, 0.0, 0.82, 0.94, 1.0);
-    }
+    // 3. Physical gravity runoff drainage: only wet zones with water ABOVE capillary retention drip,
+    // slowing naturally as excess drains off and stopping completely once only thin capillary dampness remains!
+    this._stepSurfaceRunoff(dt, state.dripBounds);
 
     // 4. Integrate physics droplets (Newtonian gravity + air drag + floor splash & ripple)
     const gravity = -9.81;
@@ -925,7 +929,98 @@ export class WaterSystem {
     }
   }
 
+  _depositSurfaceWater(x, y, z, depositedMl, capillaryMl, maxPoolMl) {
+    if (depositedMl <= 0) return;
+    // Merge into an existing nearby wet zone (within 0.55m horizontally) so pools aggregate realistically
+    let nearest = null;
+    let bestD2 = 0.55 * 0.55;
+    for (let i = 0; i < this.wetZones.length; i++) {
+      const zObj = this.wetZones[i];
+      const dx = zObj.x - x;
+      const dz = zObj.z - z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        nearest = zObj;
+      }
+    }
+
+    if (nearest) {
+      nearest.volumeMl = Math.min(maxPoolMl, nearest.volumeMl + depositedMl);
+      nearest.capillaryMl = nearest.capillaryMl * 0.85 + capillaryMl * 0.15;
+      nearest.x = nearest.x * 0.85 + x * 0.15;
+      nearest.z = nearest.z * 0.85 + z * 0.15;
+      nearest.topY = Math.max(nearest.topY, y);
+    } else {
+      if (this.wetZones.length >= 28) {
+        // Evict the driest zone to keep bounded O(1) cost
+        let driestIdx = 0;
+        for (let i = 1; i < this.wetZones.length; i++) {
+          if (this.wetZones[i].volumeMl < this.wetZones[driestIdx].volumeMl) driestIdx = i;
+        }
+        this.wetZones.splice(driestIdx, 1);
+      }
+      this.wetZones.push({
+        x,
+        z,
+        topY: y,
+        volumeMl: Math.min(maxPoolMl, depositedMl),
+        capillaryMl,
+        dripAccum: 0
+      });
+    }
+  }
+
+  _stepSurfaceRunoff(dt, dripBounds) {
+    let totalMl = 0;
+    let totalDrainRate = 0;
+
+    for (let i = this.wetZones.length - 1; i >= 0; i--) {
+      const zObj = this.wetZones[i];
+      // Excess water above capillary surface-tension retention drains downward by gravity
+      const excessMl = Math.max(0, zObj.volumeMl - zObj.capillaryMl);
+      // Thin-film gravity drainage: heavier pools sheet off briskly, tapering smoothly to zero as film thins
+      const drainMlPerSec = excessMl > 0.08 ? 0.44 * Math.pow(excessMl, 1.16) : 0;
+      // Warm coastal breeze evaporation dries the remaining capillary sheen slowly
+      const evapMlPerSec = 1.65;
+
+      const drainedMl = Math.min(excessMl, drainMlPerSec * dt);
+      zObj.volumeMl = Math.max(0, zObj.volumeMl - drainedMl - evapMlPerSec * dt);
+
+      totalMl += zObj.volumeMl;
+      totalDrainRate += drainMlPerSec;
+
+      // Detach visible falling drips strictly proportional to actual drained water volume (~4.8 mL per visual drop)
+      if (drainedMl > 0 && dripBounds) {
+        zObj.dripAccum += drainedMl / 4.8;
+        let spawns = 0;
+        while (zObj.dripAccum >= 1.0 && spawns < 3) {
+          zObj.dripAccum -= 1.0;
+          spawns++;
+          const dripX = THREE.MathUtils.clamp(zObj.x + (Math.random() - 0.5) * 0.24, dripBounds.minX, dripBounds.maxX);
+          const dripZ = THREE.MathUtils.clamp(zObj.z + (Math.random() - 0.5) * 0.24, dripBounds.minZ, dripBounds.maxZ);
+          const dripY = Math.min(zObj.topY, dripBounds.y + Math.random() * 0.28);
+          _spawnPos.set(dripX, dripY, dripZ);
+          _spawnVel.set((Math.random() - 0.5) * 0.1, -0.22 - Math.random() * 0.25, (Math.random() - 0.5) * 0.1);
+          // Larger, heavier hanging drops when runoff slows down; brisker streams when soaked!
+          const dropSize = 0.032 + Math.min(0.016, excessMl * 0.00025);
+          this._spawnDroplet(_spawnPos, _spawnVel, dropSize, 0.9, 0.0, 0.84, 0.95, 1.0);
+        }
+      }
+
+      if (zObj.volumeMl <= 0.05) {
+        this.wetZones.splice(i, 1);
+      }
+    }
+
+    this.totalSurfaceMl = totalMl;
+    this.totalRunoffMlPerSec = totalDrainRate;
+  }
+
   resetSlipwayWetness() {
+    this.wetZones.length = 0;
+    this.totalSurfaceMl = 0;
+    this.totalRunoffMlPerSec = 0;
     const size = this.puddleCanvas.width;
     this.puddleCtx.fillStyle = '#000000';
     this.puddleCtx.fillRect(0, 0, size, size);

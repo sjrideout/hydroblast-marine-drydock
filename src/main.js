@@ -231,8 +231,8 @@ class HydroBlastGame {
       this.ui.reticle.style.top = `${y}px`;
     };
 
-    // Wire translucent mobile D-Pad & elevation touch buttons
-    for (const btn of document.querySelectorAll('#touch-controls [data-move]')) {
+    // Wire translucent mobile D-Pad, elevation, AND camera pitch tilt buttons
+    for (const btn of document.querySelectorAll('[data-move]')) {
       const action = btn.dataset.move;
       const start = (e) => {
         e.preventDefault();
@@ -258,6 +258,14 @@ class HydroBlastGame {
         btn.classList.remove('pressed');
       });
     }
+
+    const pitchResetBtn = document.getElementById('btn-pitch-reset');
+    if (pitchResetBtn) {
+      pitchResetBtn.addEventListener('click', () => {
+        this.cameraRig.resetPitch();
+      });
+    }
+    this.pitchDegEl = document.getElementById('pitch-deg');
 
     const touchModeBtn = document.getElementById('btn-touch-mode');
     if (touchModeBtn) {
@@ -835,6 +843,10 @@ class HydroBlastGame {
         : `${washer.psi.toLocaleString()} PSI Ready`;
       const barPct = Math.min(100, (impactPsiDisplay / 5800) * 100);
       this.ui.impactPsiBar.style.width = `${activeSpraying ? Math.max(4, barPct) : 0}%`;
+      if (this.pitchDegEl) {
+        const deg = this.cameraRig.getPitchDegrees();
+        this.pitchDegEl.textContent = `${deg > 0 ? '+' : ''}${deg}°`;
+      }
       this._updateOverallHud();
     }
 
