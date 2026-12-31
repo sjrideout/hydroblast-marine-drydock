@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 
 /**
  * 3D Surface Encrustation, Peeling Clumps & Hidden Surprises System
@@ -350,6 +351,13 @@ export class EncrustationSystem {
     }
     for (const s of this.surprises) {
       this.root.remove(s.mesh);
+      s.mesh.traverse((child) => {
+        if (child.isMesh) {
+          if (child.geometry) child.geometry.dispose();
+          if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
+          else if (child.material) child.material.dispose();
+        }
+      });
     }
     this.barnacles = [];
     this.barnacleCountAlive = 0;
@@ -367,8 +375,9 @@ export class EncrustationSystem {
   }
 
   /**
-   * Samples true world-space surface triangles from the loaded washable job meshes
-   * to seed biological 3D barnacle colonies, organic dirt/kelp/moss clumps, and 2-3 hidden surprises!
+   * Samples true world-space surface points with area weighting (via MeshSurfaceSampler)
+   * so both dense boat hulls and low-poly slabs/houses/pools receive rich 3D barnacles,
+   * organic dirt/kelp/moss clumps, and 2-3 hidden surprises!
    */
   populateForJob(job, washableMeshes) {
     this.clear();
@@ -377,52 +386,33 @@ export class EncrustationSystem {
     const allSamples = [];
     const marineSamples = [];
 
-    // Sample candidate points directly from real mesh triangles with accurate outward normals
+    const samplesPerMesh = Math.max(220, Math.min(900, Math.floor(1800 / Math.max(1, washableMeshes.length))));
+    const tmpPos = new THREE.Vector3();
+    const tmpNorm = new THREE.Vector3();
+
     for (const mesh of washableMeshes) {
       const surf = mesh.userData?.washSurface;
       if (!surf || !mesh.geometry || !mesh.geometry.attributes.position) continue;
       mesh.updateWorldMatrix(true, false);
 
-      const posAttr = mesh.geometry.attributes.position;
-      const idx = mesh.geometry.index;
-      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(posAttr.count / 3);
-      if (triCount <= 0) continue;
-
-      const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
       const isMarineHull = (surf.dirtStyle ?? 0) < 3.5 && (surf.crustBase ?? 0) > 0.2;
-      const targetTries = Math.min(2600, Math.max(400, triCount));
-      const stride = Math.max(1, Math.floor(triCount / targetTries));
+      const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
 
-      for (let t = 0; t < triCount; t += stride) {
-        const i0 = idx ? idx.getX(t * 3) : t * 3;
-        const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
-        const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      let sampler;
+      try {
+        sampler = new MeshSurfaceSampler(mesh).build();
+      } catch {
+        continue;
+      }
 
-        _vA.fromBufferAttribute(posAttr, i0).applyMatrix4(mesh.matrixWorld);
-        _vB.fromBufferAttribute(posAttr, i1).applyMatrix4(mesh.matrixWorld);
-        _vC.fromBufferAttribute(posAttr, i2).applyMatrix4(mesh.matrixWorld);
-
-        _edge1.subVectors(_vB, _vA);
-        _edge2.subVectors(_vC, _vA);
-        _triNorm.crossVectors(_edge1, _edge2);
-        const area2 = _triNorm.length();
-        if (area2 < 0.00025) continue;
-        _triNorm.divideScalar(area2);
-
-        // Random barycentric coordinate inside triangle
-        let u = Math.random();
-        let v = Math.random();
-        if (u + v > 1) { u = 1 - u; v = 1 - v; }
-        const w = 1 - u - v;
-
-        const pt = new THREE.Vector3(
-          _vA.x * w + _vB.x * u + _vC.x * v,
-          _vA.y * w + _vB.y * u + _vC.y * v,
-          _vA.z * w + _vB.z * u + _vC.z * v
-        );
+      for (let i = 0; i < samplesPerMesh; i++) {
+        sampler.sample(tmpPos, tmpNorm);
+        const pt = tmpPos.clone().applyMatrix4(mesh.matrixWorld);
         if (pt.y < 0.05) continue;
 
-        const nrm = _triNorm.clone().normalize();
+        const nrm = tmpNorm.clone().applyMatrix3(normalMatrix).normalize();
+        if (nrm.lengthSq() < 0.01) nrm.set(0, 1, 0);
+
         const sample = { pos: pt, normal: nrm, surface: surf, mesh, dirtStyle: surf.dirtStyle ?? job.dirtStyle };
         allSamples.push(sample);
 
@@ -479,7 +469,8 @@ export class EncrustationSystem {
           hp: (0.75 + Math.random() * 0.55) * (job.hardness || 1.0),
           maxHp: (0.75 + Math.random() * 0.55) * (job.hardness || 1.0),
           alive: true,
-          shake: 0
+          shake: 0,
+          surface: s.surface
         });
       }
     }
@@ -506,7 +497,7 @@ export class EncrustationSystem {
 
     // 2. Hidden Encrusted Surprises (2-3 per job buried inside extra-thick 3D grime mounds!)
     const catKey =
-      job.category === 'vehicles' ? 'vehicle'
+      job.category === 'cars' ? 'vehicle'
       : (job.category === 'boats' ? 'marine' : 'architectural');
     const catalog = SURPRISE_CATALOG[catKey];
     const surpriseCount = Math.min(3, Math.max(2, allSamples.length > 40 ? 3 : 2));
@@ -550,6 +541,7 @@ export class EncrustationSystem {
         normal: picked.normal.clone(),
         baseQuat: quat.clone(),
         mesh,
+        surface: picked.surface,
         clumpIndices: [],
         found: false,
         revealAnim: 0
@@ -588,7 +580,8 @@ export class EncrustationSystem {
           maxHp: (0.72 + Math.random() * 0.35) * Math.max(0.85, job.hardness || 1.0),
           alive: true,
           shake: 0,
-          surpriseIdx
+          surpriseIdx,
+          surface: picked.surface
         });
       }
     }
@@ -614,7 +607,8 @@ export class EncrustationSystem {
         maxHp: (0.38 + Math.random() * 0.45) * Math.max(0.75, (job.hardness || 1.0) * 0.85),
         alive: true,
         shake: 0,
-        surpriseIdx: -1
+        surpriseIdx: -1,
+        surface: s.surface
       });
     }
 
@@ -822,9 +816,61 @@ export class EncrustationSystem {
   }
 
   /**
-   * When a surface auto-snaps 100% clean, cleanly clear any leftover tiny barnacles/clumps on it
+   * When an individual surface auto-snaps 100% clean, clear any leftover barnacles/clumps on that surface
    */
-  clearAllRemainingEncrustations(onSurpriseFound) {
+  clearForSurface(surface) {
+    if (!surface) return;
+    let dirtyShadow = false;
+    if (this.barnacleMesh && this.barnacleCountAlive > 0) {
+      let changed = false;
+      for (let i = 0; i < this.barnacles.length; i++) {
+        const b = this.barnacles[i];
+        if (b.alive && b.surface === surface) {
+          b.alive = false;
+          this.barnacleCountAlive--;
+          this.barnacleMesh.setMatrixAt(i, _zeroMat);
+          changed = true;
+        }
+      }
+      if (changed) {
+        this.barnacleMesh.instanceMatrix.needsUpdate = true;
+        if (this.barnacleCountAlive <= 0) this.barnacleMesh.visible = false;
+        dirtyShadow = true;
+      }
+    }
+    if (this.clumpMesh && this.clumpCountAlive > 0) {
+      let changed = false;
+      for (let i = 0; i < this.clumps.length; i++) {
+        const c = this.clumps[i];
+        if (c.alive && c.surface === surface) {
+          c.alive = false;
+          this.clumpCountAlive--;
+          this.clumpMesh.setMatrixAt(i, _zeroMat);
+          changed = true;
+        }
+      }
+      if (changed) {
+        this.clumpMesh.instanceMatrix.needsUpdate = true;
+        if (this.clumpCountAlive <= 0) this.clumpMesh.visible = false;
+        dirtyShadow = true;
+      }
+    }
+    // Reveal any surprise on this surface visually (without unearned discovery bonus)
+    for (const s of this.surprises) {
+      if (!s.found && s.surface === surface) {
+        s.found = true;
+        s.revealAnim = 0.01;
+        s.mesh.visible = true;
+      }
+    }
+    if (dirtyShadow && this.onShadowDirty) this.onShadowDirty();
+  }
+
+  /**
+   * When the entire job completes, clear any leftover barnacles/clumps and reveal any unfound surprises
+   * visually on the spotless vessel (without awarding unearned cash bonuses).
+   */
+  clearAllRemainingEncrustations() {
     if (this.barnacleMesh && this.barnacleCountAlive > 0) {
       for (let i = 0; i < this.barnacles.length; i++) {
         this.barnacles[i].alive = false;
@@ -843,14 +889,12 @@ export class EncrustationSystem {
       this.clumpMesh.instanceMatrix.needsUpdate = true;
       this.clumpMesh.visible = false;
     }
-    // Reveal any un-discovered surprises so player sees them gleaming on the spotless vessel!
+    // Reveal any un-discovered surprises visually without awarding unearned bonus cash
     for (const s of this.surprises) {
       if (!s.found) {
         s.found = true;
         s.revealAnim = 0.01;
         s.mesh.visible = true;
-        this.surprisesFound++;
-        if (onSurpriseFound) onSurpriseFound(s);
       }
     }
     if (this.onShadowDirty) this.onShadowDirty();

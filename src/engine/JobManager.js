@@ -25,7 +25,10 @@ export class JobManager {
       this.scene.remove(this.activeGroup);
       this.activeGroup.traverse((obj) => {
         if (obj.isMesh) {
-          if (obj.geometry) obj.geometry.dispose();
+          if (obj.geometry) {
+            if (obj.geometry.disposeBoundsTree) obj.geometry.disposeBoundsTree();
+            obj.geometry.dispose();
+          }
           if (obj.material) {
             if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
             else obj.material.dispose();

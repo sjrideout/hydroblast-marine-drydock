@@ -463,10 +463,14 @@ export class DryDockEnvironment {
       this.scene.backgroundBlurriness = preset.id === 'overcast' ? 0.16 : 0.025;
       return;
     }
+    if (this._loadingHdris?.has(url)) return;
+    if (!this._loadingHdris) this._loadingHdris = new Set();
+    this._loadingHdris.add(url);
 
     this.rgbeLoader.load(
       url,
       (hdrTex) => {
+        this._loadingHdris.delete(url);
         hdrTex.mapping = THREE.EquirectangularReflectionMapping;
         const envRT = this.pmrem.fromEquirectangular(hdrTex);
         this.hdriCache.set(url, { rawTex: hdrTex, envTex: envRT.texture });
@@ -477,8 +481,37 @@ export class DryDockEnvironment {
         }
       },
       undefined,
-      () => {}
+      () => {
+        this._loadingHdris.delete(url);
+      }
     );
+  }
+
+  prewarmHDRIs() {
+    const uniqueUrls = new Set(Object.values(LIGHTING_PRESETS).map((p) => p.hdri));
+    for (const url of uniqueUrls) {
+      if (this.hdriCache.has(url) || this._loadingHdris?.has(url)) continue;
+      if (!this._loadingHdris) this._loadingHdris = new Set();
+      this._loadingHdris.add(url);
+      this.rgbeLoader.load(
+        url,
+        (hdrTex) => {
+          this._loadingHdris.delete(url);
+          hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+          const envRT = this.pmrem.fromEquirectangular(hdrTex);
+          this.hdriCache.set(url, { rawTex: hdrTex, envTex: envRT.texture });
+          if (LIGHTING_PRESETS[this.activePresetId]?.hdri === url) {
+            this.scene.environment = envRT.texture;
+            this.scene.background = hdrTex;
+            this.scene.backgroundBlurriness = this.activePresetId === 'overcast' ? 0.16 : 0.025;
+          }
+        },
+        undefined,
+        () => {
+          this._loadingHdris.delete(url);
+        }
+      );
+    }
   }
 
   _buildDockWoodMaterials() {
@@ -1200,7 +1233,7 @@ export class DryDockEnvironment {
    * Frustum-culls dock props & distant gulls so we only animate/render what the player sees!
    * Returns count of culled objects for the live Performance Profiler HUD.
    */
-  cullWithFrustum(frustum) {
+  cullWithFrustum(frustum, forceVisible = false) {
     let culled = 0;
     for (let i = 0; i < this.cullableProps.length; i++) {
       const obj = this.cullableProps[i];
@@ -1208,7 +1241,7 @@ export class DryDockEnvironment {
         const b = new THREE.Box3().setFromObject(obj);
         obj.userData._cullSphere = b.getBoundingSphere(new THREE.Sphere());
       }
-      const vis = frustum.intersectsSphere(obj.userData._cullSphere);
+      const vis = forceVisible ? true : frustum.intersectsSphere(obj.userData._cullSphere);
       obj.visible = vis;
       if (!vis) culled++;
     }
@@ -1217,7 +1250,7 @@ export class DryDockEnvironment {
       const g = this.gulls[i];
       _gullSphere.center.copy(g.group.position);
       _gullSphere.radius = 1.2;
-      const vis = frustum.intersectsSphere(_gullSphere);
+      const vis = forceVisible ? true : frustum.intersectsSphere(_gullSphere);
       g.group.visible = vis;
       if (!vis) culled++;
     }

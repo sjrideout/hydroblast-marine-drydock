@@ -214,7 +214,7 @@ export class LanceRig {
       metalness: 0.15
     });
     this.hoseMesh = new THREE.Mesh(initGeo, hoseMat);
-    this.hoseMesh.castShadow = true;
+    this.hoseMesh.castShadow = false;
     this.hoseMesh.receiveShadow = true;
     this.hoseMesh.frustumCulled = false;
     this.scene.add(this.hoseMesh);

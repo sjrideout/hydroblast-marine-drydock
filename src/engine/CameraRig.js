@@ -140,10 +140,10 @@ export class CameraRig {
 
     this.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // Desktop mouse look
+    // Desktop mouse look (right-drag only; middle-click is reserved for fan rotate)
     this.domElement.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') return;
-      if (e.button === 2 || e.button === 1) {
+      if (e.button === 2) {
         this.isRightDragging = true;
         this.lastMouseX = e.clientX;
         this.lastMouseY = e.clientY;
@@ -152,7 +152,7 @@ export class CameraRig {
 
     window.addEventListener('pointerup', (e) => {
       if (e.pointerType === 'touch') return;
-      if (e.button === 2 || e.button === 1) {
+      if (e.button === 2) {
         this.isRightDragging = false;
       }
     });
@@ -270,7 +270,8 @@ export class CameraRig {
     this.domElement.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (e.shiftKey) {
-        if (this.onCycleNozzle) this.onCycleNozzle(Math.sign(e.deltaY));
+        const delta = e.deltaY || e.deltaX;
+        if (delta !== 0 && this.onCycleNozzle) this.onCycleNozzle(Math.sign(delta));
         return;
       }
       _camForward.set(0, 0, -1).applyQuaternion(this.camera.quaternion);

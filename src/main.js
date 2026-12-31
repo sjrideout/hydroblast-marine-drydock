@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
 import { WASHERS, UPGRADES, NOZZLES, NOZZLE_ORDER, JOBS, JOB_CATEGORIES, loadProgress, saveProgress } from './config/gameData.js';
 import { DirtSimulation } from './engine/DirtSimulation.js';
 import { WaterSystem } from './engine/WaterSystem.js';
@@ -148,6 +153,7 @@ class HydroBlastGame {
       this.timeScale = scale;
     });
     this.raycaster = new THREE.Raycaster();
+    this.raycaster.firstHitOnly = true;
     this.clock = new THREE.Clock();
 
     this.lanceRig.setWasherStyle(this.activeWasher, this.hasExtension);
@@ -285,13 +291,21 @@ class HydroBlastGame {
 
     this.cameraRig.onTouchSpray = (active) => {
       if (this._isAnyDialogOpen()) {
+        const wasSpraying = this.isSpraying;
         this.isSpraying = false;
         this.ui.reticle.classList.remove('spraying');
+        if (wasSpraying) {
+          this.dirtSim.flushPendingMeasurements((s) => this._onSurfaceCompleted(s));
+        }
         return;
       }
+      const wasSpraying = this.isSpraying;
       if (active) this.audio.ensureInit();
       this.isSpraying = active;
       this.ui.reticle.classList.toggle('spraying', active);
+      if (wasSpraying && !active) {
+        this.dirtSim.flushPendingMeasurements((s) => this._onSurfaceCompleted(s));
+      }
     };
     this.cameraRig.onTouchReticle = (x, y) => {
       this.ui.reticle.style.left = `${x}px`;
@@ -352,6 +366,10 @@ class HydroBlastGame {
       this.selectNozzle(unlocked[nextIdx]);
     };
 
+    dom.addEventListener('mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
+
     dom.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') return;
       if (e.button === 0 && !this._isAnyDialogOpen()) {
@@ -359,6 +377,7 @@ class HydroBlastGame {
         this.isSpraying = true;
         this.ui.reticle.classList.add('spraying');
       } else if (e.button === 1 && !this._isAnyDialogOpen()) {
+        e.preventDefault();
         this._midClickStart = { x: e.clientX, y: e.clientY };
       }
     });
@@ -402,9 +421,9 @@ class HydroBlastGame {
         e.preventDefault();
         if (this.ui.controlsDialog?.open) this.ui.controlsDialog.close();
         else this.openControls();
-      } else if (e.code === 'Tab' || (e.code === 'KeyX' && !this._isAnyDialogOpen())) {
+      } else if ((e.code === 'Tab' || e.code === 'KeyX') && !this._isAnyDialogOpen()) {
         e.preventDefault();
-        if (!this._isAnyDialogOpen()) this.triggerDirtVision();
+        this.triggerDirtVision();
       } else if (e.code === 'KeyR' && !this._isAnyDialogOpen()) {
         this.toggleFanOrientation();
       } else if (e.code === 'KeyL' && !this._isAnyDialogOpen()) {
@@ -581,6 +600,29 @@ class HydroBlastGame {
     bar.style.borderColor = n.color;
   }
 
+  async _precompileSceneShaders() {
+    if (!this.renderer.compileAsync) return;
+    const tempShown = [];
+    const reveal = (obj) => {
+      if (obj && obj.visible === false) {
+        obj.visible = true;
+        tempShown.push(obj);
+      }
+    };
+    reveal(this.waterSystem?.jetMesh);
+    reveal(this.waterSystem?.impactMesh);
+    reveal(this.waterSystem?.dropletPoints);
+    reveal(this.waterSystem?.mistPoints);
+    reveal(this.encrustation?.debrisMesh);
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } catch {
+      // Fallback: Three.js compiles lazily on first render
+    } finally {
+      for (const obj of tempShown) obj.visible = false;
+    }
+  }
+
   async loadJobByIndex(index) {
     this.currentJobIndex = index;
     const job = JOBS[index];
@@ -588,6 +630,7 @@ class HydroBlastGame {
     this.isSpraying = false;
     this.vantageIdx = 0;
     this.flowStreak = 0;
+    this.beforeSnapshotUrl = null;
     this.ui.viewBtnLabel.textContent = 'View';
 
     this.ui.loadingText.textContent = `Hauling "${job.title}" onto dry-dock stands…`;
@@ -597,10 +640,26 @@ class HydroBlastGame {
 
     try {
       await this.jobManager.loadJob(job);
-      this.encrustation.populateForJob(job, this.jobManager.raycastTargets);
+      try {
+        this.encrustation.populateForJob(job, this.jobManager.raycastTargets);
+      } catch (encErr) {
+        console.warn('Encrustation setup skipped:', encErr);
+      }
       this._rayTargets = this.environment.groundMesh
         ? [...this.jobManager.raycastTargets, this.environment.groundMesh]
         : [...this.jobManager.raycastTargets];
+
+      // Build BVH trees once on load so per-frame CPU raycasts drop from O(150k tris) to O(log N)
+      for (const target of this._rayTargets) {
+        if (target?.geometry && !target.geometry.boundsTree && target.geometry.computeBoundsTree) {
+          try {
+            target.geometry.computeBoundsTree();
+          } catch {
+            // Non-fatal: falls back to standard raycast for this mesh
+          }
+        }
+      }
+
       this.requestShadowUpdate();
       this.waterSystem.resetSlipwayWetness();
       this.lensDroplets.clear();
@@ -610,8 +669,20 @@ class HydroBlastGame {
       this._renderPartsChecklist();
       this._updateOverallHud();
 
-      // Capture pristine "Before" hero snapshot for Before/After comparison slider
-      this.beforeSnapshotUrl = this._captureHeroSnapshot();
+      // Precompile all shaders (including hidden water jet, droplets, mist & debris) behind the veil
+      await this._precompileSceneShaders();
+
+      // Defer pristine "Before" hero snapshot & secondary HDRI PMREM warmup so veil clears immediately
+      const snapJobIdx = index;
+      requestAnimationFrame(() => {
+        if (this.currentJobIndex === snapJobIdx && !this.beforeSnapshotUrl) {
+          this.beforeSnapshotUrl = this._captureHeroSnapshot();
+        }
+      });
+      if (!this._hdrisWarmed) {
+        this._hdrisWarmed = true;
+        setTimeout(() => this.environment.prewarmHDRIs(), 1500);
+      }
     } catch (err) {
       console.error('Failed to load job:', err);
       this.showToast('Error loading dry-dock model — retrying.', null);
@@ -724,6 +795,7 @@ class HydroBlastGame {
   }
 
   _onSurfaceCompleted(surface) {
+    this.encrustation.clearForSurface(surface);
     const job = JOBS[this.currentJobIndex];
     const totalWeight = this.dirtSim.surfaces.reduce((acc, s) => acc + s.rewardShare, 0);
     const basePartCash = Math.max(15, Math.round((job.payout * 0.55) * (surface.rewardShare / Math.max(1, totalWeight))));
@@ -745,7 +817,7 @@ class HydroBlastGame {
   _handleJobComplete(job) {
     this.jobFinishedFlag = true;
     this.isSpraying = false;
-    this.encrustation.clearAllRemainingEncrustations((s) => this._onSurpriseFound(s));
+    this.encrustation.clearAllRemainingEncrustations();
     const bonus = Math.round(job.payout * 0.45 * this.flowMultiplier);
     this.progress.money += bonus;
     this.progress.totalEarned += bonus;
@@ -954,10 +1026,11 @@ class HydroBlastGame {
     this.cameraRig.update(rawDt, dialogOpen);
 
     // View-frustum culling: only render & animate dry-dock props/gulls the camera can actually see!
+    // On static shadow-map rebuild frames, keep all props visible so off-screen props still cast shadows.
     this.camera.updateMatrixWorld();
     this._projScreenMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._projScreenMatrix);
-    const culledCount = this.environment.cullWithFrustum(this._frustum);
+    const culledCount = this.environment.cullWithFrustum(this._frustum, this.renderer.shadowMap.needsUpdate);
 
     this.environment.update(this.simElapsed);
 
