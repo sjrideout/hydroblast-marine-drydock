@@ -4,6 +4,7 @@
  * - Reports Three.js draw calls, triangles, active ballistic water droplets & mist sprites
  * - Controls simulation time-scale from 0.0x (freeze frame) & 0.1x (bullet-time) up to 4.0x fast-forward
  *   while keeping camera movement silky-smooth at realtime!
+ * - Off for players. Open the game with ?debug, or tap the washer name in the ☰ menu seven times, to turn it on or off.
  */
 
 const SPEED_PRESETS = [
@@ -15,6 +16,9 @@ const SPEED_PRESETS = [
   { label: '2×', value: 2.0, title: '2× Fast Forward' },
   { label: '4×', value: 4.0, title: '4× Turbo Simulation' }
 ];
+
+const SECRET_TAPS = 7;
+const SECRET_TAP_GAP_MS = 1500;
 
 export class DebugHUD {
   constructor(onTimeScaleChange) {
@@ -30,6 +34,7 @@ export class DebugHUD {
     this._bindDom();
     this._renderPresets();
     this.setTimeScale(1.0);
+    this.setEnabled(new URLSearchParams(window.location.search).has('debug'));
     if (!this.expanded && this.bodyWrap && this.toggleBtn) {
       this.bodyWrap.classList.add('collapsed');
       this.toggleBtn.textContent = '▸';
@@ -67,8 +72,21 @@ export class DebugHUD {
       });
     }
 
-    // Keyboard shortcuts: P toggles debugger details, [ slows down, ] speeds up, \ resets to 1x
+    let taps = 0;
+    let lastTap = 0;
+    document.getElementById('rig-chip')?.addEventListener('click', () => {
+      const now = performance.now();
+      taps = now - lastTap < SECRET_TAP_GAP_MS ? taps + 1 : 1;
+      lastTap = now;
+      if (taps === SECRET_TAPS) {
+        taps = 0;
+        this.setEnabled(!this.enabled);
+      }
+    });
+
+    // Keyboard shortcuts while enabled: P toggles debugger details, [ slows down, ] speeds up, \ resets to 1x
     window.addEventListener('keydown', (e) => {
+      if (!this.enabled) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (e.code === 'KeyP') {
         if (this.panel.classList.contains('hidden')) {
@@ -84,6 +102,12 @@ export class DebugHUD {
         this.setTimeScale(1.0);
       }
     });
+  }
+
+  setEnabled(enabled) {
+    this.enabled = enabled;
+    this.panel.classList.toggle('hidden', !enabled);
+    if (!enabled) this.setTimeScale(1.0);
   }
 
   _renderPresets() {

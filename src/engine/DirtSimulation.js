@@ -192,6 +192,8 @@ uniform float uPower;         // Combined PSI * nozzleFocus * rangeScale
 uniform float uSoftCut;
 uniform float uHardCut;
 uniform float uHardness;      // Job crust hardness
+uniform float uFlow;          // Bigger pumps move more water, which rinses a wider band
+uniform float uGrime;         // How firmly the job's soft grime is baked on
 uniform float uIsSoap;        // 1.0 when spraying bio-foam
 uniform float uIsTurbo;       // 1.0 when spinning rotary jet
 uniform float uTurboAngle;
@@ -228,7 +230,7 @@ void main() {
 
   // Guard against spraying through the back side of a thin hull
   float distToHit = length(vWorldPos - uHitPoint);
-  float maxInfluenceRadius = max(0.42, dist * uFanHalfAngle * 1.9 + 0.30);
+  float maxInfluenceRadius = max(0.42, dist * uFanHalfAngle * 1.9 * uFlow + 0.30);
   if (distToHit > maxInfluenceRadius) discard;
 
   // Surface facing check (must face toward incoming water stream)
@@ -259,8 +261,8 @@ void main() {
     vec2 ba = beamCenter - prevCenter;
     float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
     float dArc = length(pa - ba * h);
-    coreWeight = 1.0 - smoothstep(0.015, 0.040, dArc);
-    splashHalo = 1.0 - smoothstep(0.04, uFanHalfAngle * 1.6, length(vec2(uCoord, vCoord)));
+    coreWeight = 1.0 - smoothstep(0.024, 0.064, dArc);
+    splashHalo = 1.0 - smoothstep(0.04, uFanHalfAngle * 1.6 * uFlow, length(vec2(uCoord, vCoord)));
   } else {
     float normU = abs(uCoord) / max(uFanHalfAngle, 0.010);
     float normV = abs(vCoord) / max(uFanThickness, 0.010);
@@ -270,7 +272,7 @@ void main() {
     float d = mix(bladeDist, cornerDist, 0.35);
     coreWeight = 1.0 - smoothstep(0.68, 1.06, d);
 
-    float haloDist = length(vec2(uCoord / max(uFanHalfAngle * 1.7, 0.07), vCoord / max(uFanThickness * 3.6, 0.08)));
+    float haloDist = length(vec2(uCoord / max(uFanHalfAngle * 1.7, 0.07), vCoord / max(uFanThickness * 3.6, 0.08))) / uFlow;
     splashHalo = (1.0 - smoothstep(0.35, 1.25, haloDist));
   }
 
@@ -285,12 +287,15 @@ void main() {
   // Authentic inverse-square standoff pressure attenuation: get close to blast tough barnacles!
   float standoffAtten = 1.0 / (1.0 + 0.15 * dist * dist);
   float angleFactor = pow(clamp(facing, 0.0, 1.0), 0.70);
-  float impactStress = uPower * standoffAtten * angleFactor * coreWeight;
+  float pressure = uPower * standoffAtten * angleFactor;
+  float impactStress = pressure * coreWeight;
+  // Water that splashes off the blade rinses a wider band, more gently. Crust only gives way to it when the rig is strong enough.
+  float washStress = pressure * max(coreWeight, splashHalo * 0.3);
 
   float microFracture = 0.72 + 0.56 * noise3(vWorldPos * 38.0);
 
   if (uIsSoap > 0.5) {
-    float addSoap = (coreWeight * 0.85 + splashHalo * 0.35) * uDt * 3.8 * standoffAtten;
+    float addSoap = (coreWeight * 0.85 + splashHalo * 0.7) * uDt * 9.0 * standoffAtten;
     soap = clamp(soap + addSoap, 0.0, 1.0);
     wet = clamp(wet + (coreWeight * 0.5 + splashHalo * 0.35) * uDt * 2.5, 0.0, 1.0);
     silt = max(0.0, silt - impactStress * uSoftCut * uDt * 0.45);
@@ -299,19 +304,19 @@ void main() {
     float soapSoftener = 1.0 + soap * 2.4;
 
     // Soft harbor silt / dust shears off crisply
-    float softRemove = impactStress * uSoftCut * microFracture * uDt * 5.2;
+    float softRemove = washStress * uSoftCut * microFracture * uDt * 7.0 / uGrime;
     silt = max(0.0, silt - softRemove);
 
     // Tough barnacles & crust require real proximity, narrower nozzle, higher PSI, or Bio-Foam pre-soak!
     float crustThreshold = 0.25 * uHardness / soapSoftener;
-    float effectiveHardStress = max(0.0, impactStress * uHardCut * soapSoftener - crustThreshold * 0.36);
-    float hardRemove = effectiveHardStress * microFracture * uDt * 2.65 / max(uHardness * 0.75, 0.5);
+    float effectiveHardStress = max(0.0, washStress * uHardCut * soapSoftener - crustThreshold * 0.36);
+    float hardRemove = effectiveHardStress * microFracture * uDt * 5.0 / max(uHardness * 0.75, 0.3);
     crust = max(0.0, crust - hardRemove);
 
-    if (silt < 0.06 && coreWeight > 0.45) silt = 0.0;
-    if (crust < 0.06 && coreWeight > 0.45 && effectiveHardStress > 0.05) crust = 0.0;
+    if (silt < 0.06 && max(coreWeight, splashHalo) > 0.45) silt = 0.0;
+    if (crust < 0.06 && max(coreWeight, splashHalo) > 0.45 && effectiveHardStress > 0.05) crust = 0.0;
 
-    soap = max(0.0, soap - (coreWeight * 2.8 + splashHalo * 0.65) * uDt * 1.9);
+    soap = max(0.0, soap - (coreWeight * 2.8 + splashHalo * 0.65) * uDt * 0.6);
     float addWet = (coreWeight * 3.2 + splashHalo * 1.1) * uDt * 2.4 * standoffAtten;
     wet = clamp(wet + addWet, 0.0, 1.0);
   }
@@ -320,7 +325,7 @@ void main() {
 }
 `;
 
-// Snap-clean pass when a component hits >= 97.5% clean so no hidden 0.1% speck remains
+// Snap-clean pass when a component hits 94% clean so no last speck remains
 const CLEAR_DIRT_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uPrevMask;
@@ -328,6 +333,19 @@ varying vec2 vUv;
 void main() {
   vec4 cur = texture2D(uPrevMask, vUv);
   gl_FragColor = vec4(0.0, 0.0, max(cur.b, 0.65), 0.0);
+}
+`;
+
+// Thins the starting dirt by a coarse map: 0 leaves a spot clean, 1 leaves it as dirty as it was
+const THIN_DIRT_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D uPrevMask;
+uniform sampler2D uKeep;
+varying vec2 vUv;
+void main() {
+  vec4 cur = texture2D(uPrevMask, vUv);
+  float keep = texture2D(uKeep, vUv).r;
+  gl_FragColor = vec4(cur.rg * keep, cur.ba);
 }
 `;
 
@@ -477,6 +495,8 @@ export class DirtSimulation {
         uSoftCut: { value: 1.0 },
         uHardCut: { value: 0.5 },
         uHardness: { value: 1.0 },
+        uFlow: { value: 1.0 },
+        uGrime: { value: 1.0 },
         uIsSoap: { value: 0.0 },
         uIsTurbo: { value: 0.0 },
         uTurboAngle: { value: 0.0 },
@@ -492,6 +512,14 @@ export class DirtSimulation {
       vertexShader: COPY_VERT,
       fragmentShader: CLEAR_DIRT_FRAG,
       uniforms: { uPrevMask: { value: null } },
+      depthTest: false,
+      depthWrite: false
+    });
+
+    this.thinDirtMat = new THREE.ShaderMaterial({
+      vertexShader: COPY_VERT,
+      fragmentShader: THIN_DIRT_FRAG,
+      uniforms: { uPrevMask: { value: null }, uKeep: { value: null } },
       depthTest: false,
       depthWrite: false
     });
@@ -560,6 +588,8 @@ export class DirtSimulation {
       softCut,
       hardCut,
       hardness,
+      grime = 1.0,
+      flow = 1.0,
       isSoap,
       isTurbo,
       turboAngle
@@ -579,6 +609,8 @@ export class DirtSimulation {
     this.brushMat.uniforms.uSoftCut.value = softCut;
     this.brushMat.uniforms.uHardCut.value = hardCut;
     this.brushMat.uniforms.uHardness.value = hardness;
+    this.brushMat.uniforms.uGrime.value = grime;
+    this.brushMat.uniforms.uFlow.value = flow;
     this.brushMat.uniforms.uIsSoap.value = isSoap ? 1.0 : 0.0;
     this.brushMat.uniforms.uIsTurbo.value = isTurbo ? 1.0 : 0.0;
     this.brushMat.uniforms.uTurboAngle.value = turboAngle;
@@ -586,7 +618,7 @@ export class DirtSimulation {
     this.brushMat.uniforms.uTime.value = elapsedTime;
 
     const hitDist = nozzlePos.distanceTo(hitPoint);
-    const hitBoundingRadius = Math.max(0.55, hitDist * fanHalfAngle * 1.9 + 0.35);
+    const hitBoundingRadius = Math.max(0.55, hitDist * fanHalfAngle * 1.9 * flow + 0.35);
 
     for (let i = 0; i < this.surfaces.length; i++) {
       const s = this.surfaces[i];
@@ -711,8 +743,8 @@ export class DirtSimulation {
     const pct = THREE.MathUtils.clamp(1.0 - curSum / s.initialDirtSum, 0, 1);
     s.cleanProgress = Math.max(s.cleanProgress, pct);
 
-    // Auto-snap at 96.5% so players get the iconic super-satisfying completion DING!
-    if (s.cleanProgress >= 0.965) {
+    // Auto-snap at 94% so players get the iconic super-satisfying completion DING!
+    if (s.cleanProgress >= 0.94) {
       this._snapCleanSurface(s);
       s.cleanProgress = 1.0;
       s.isCompleted = true;
@@ -739,9 +771,122 @@ export class DirtSimulation {
 
     let sum = 0;
     for (let i = 0; i < this.pixelBuffer.length; i += 4) {
+      if (s.countedCells && !s.countedCells[i / 4]) continue;
       sum += this.pixelBuffer[i] / 255.0;
     }
     return sum;
+  }
+
+  /**
+   * Dirt that no player could ever reach (inside the cabin, under the seats) starts clean and is left out of the
+   * percentage. Without this some jobs stop short of the finish line with nothing left to wash. Most of the nooks that
+   * can only be hit from a narrow angle start clean too, and the rest stay dirty for players who like hunting for them.
+   * Call it right after a job loads.
+   */
+  clearHardToReachDirt(obstacles) {
+    const N = this.sampleSize;
+    const ray = new THREE.Raycaster();
+    ray.firstHitOnly = true;
+    // 0 = no angle reaches this spot, 1 = it is wide open from every side.
+    const openness = (p, n) => {
+      let open = 0;
+      let all = 0;
+      for (const [side, lift] of REACH_DIRECTIONS) {
+        _reachDir.set(Math.cos(side), 0, Math.sin(side)).multiplyScalar(lift).add(n).normalize();
+        if (_reachDir.dot(n) < 0.15) continue;
+        all += _reachDir.dot(n);
+        _reachEye.copy(p).addScaledVector(_reachDir, 2.0);
+        if (_reachEye.y < 0.52 || _reachEye.y > 4.85) {
+          // The camera stays between knee height and a raised platform, so look from the closest height it can have.
+          _reachEye.y = THREE.MathUtils.clamp(_reachEye.y, 0.52, 4.85);
+        }
+        _reachDir.copy(_reachEye).sub(p);
+        const dist = _reachDir.length();
+        _reachDir.divideScalar(dist);
+        const facing = _reachDir.dot(n);
+        if (facing < 0.15) continue;
+        ray.set(_tmpVec.copy(p).addScaledVector(_reachDir, 0.05), _reachDir);
+        ray.far = dist;
+        if (ray.intersectObjects(obstacles, false).length === 0) open += facing;
+      }
+      return all > 0 ? open / all : 0;
+    };
+
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevAutoClear = this.renderer.autoClear;
+    this.renderer.autoClear = true;
+    for (const s of this.surfaces) {
+      const { position, uv } = s.mesh.geometry.attributes;
+      const index = s.mesh.geometry.index;
+      const tris = (index ? index.count : position.count) / 3;
+      const cells = new Uint8Array(N * N);
+      const open = new Float32Array(N * N).fill(-1);
+      const keep = new Float32Array(N * N).fill(-1);
+      const P = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+      const point = new THREE.Vector3();
+      const normal = new THREE.Vector3();
+      let counted = 0;
+      for (let t = 0; t < tris; t++) {
+        const ids = [0, 1, 2].map((k) => (index ? index.getX(t * 3 + k) : t * 3 + k));
+        const [u0, u1, u2] = ids.map((i) => uv.getX(i) * N - 0.5);
+        const [v0, v1, v2] = ids.map((i) => uv.getY(i) * N - 0.5);
+        const area = (u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0);
+        if (Math.abs(area) < 1e-9) continue;
+        let placed = false;
+        for (let y = Math.max(0, Math.ceil(Math.min(v0, v1, v2))); y <= Math.min(N - 1, Math.max(v0, v1, v2)); y++) {
+          for (let x = Math.max(0, Math.ceil(Math.min(u0, u1, u2))); x <= Math.min(N - 1, Math.max(u0, u1, u2)); x++) {
+            if (open[y * N + x] > 0) continue;
+            const b = ((x - u0) * (v2 - v0) - (u2 - u0) * (y - v0)) / area;
+            const c = ((u1 - u0) * (y - v0) - (x - u0) * (v1 - v0)) / area;
+            if (b < 0 || c < 0 || b + c > 1) continue;
+            if (!placed) {
+              placed = true;
+              P.forEach((p, k) => p.fromBufferAttribute(position, ids[k]).applyMatrix4(s.mesh.matrixWorld));
+              normal.subVectors(P[1], P[0]).cross(_reachEye.subVectors(P[2], P[0])).normalize();
+            }
+            point.copy(P[0]).multiplyScalar(1 - b - c).addScaledVector(P[1], b).addScaledVector(P[2], c);
+            const o = openness(point, normal);
+            open[y * N + x] = o;
+            keep[y * N + x] = o > 0.05 && isDirtyPocket(point) ? 1 : THREE.MathUtils.smoothstep(o, 0.1, 0.35);
+            if (o > 0) {
+              cells[y * N + x] = 1;
+              counted++;
+            }
+          }
+        }
+      }
+      // Parts made of slivers too small to sample keep the plain measurement.
+      s.countedCells = counted >= 12 ? cells : null;
+      if (s.countedCells) this._thinDirt(s, keep);
+      s.initialDirtSum = Math.max(0.01, this._measureRawDirtSum(s));
+    }
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.autoClear = prevAutoClear;
+  }
+
+  _thinDirt(s, keep) {
+    const N = this.sampleSize;
+    // Spread values past the edges of each UV island, so blending between cells never picks up an empty one.
+    for (let pass = 0; pass < 3; pass++) {
+      const from = keep.slice();
+      for (let i = 0; i < from.length; i++) {
+        if (from[i] >= 0) continue;
+        const x = i % N;
+        const near = [x > 0 ? from[i - 1] : -1, x < N - 1 ? from[i + 1] : -1, from[i - N] ?? -1, from[i + N] ?? -1].filter((v) => v >= 0);
+        if (near.length) keep[i] = near.reduce((a, b) => a + b) / near.length;
+      }
+    }
+    const map = new THREE.DataTexture(Uint8Array.from(keep, (v) => (v < 0 ? 255 : Math.round(v * 255))), N, N, THREE.RedFormat);
+    map.minFilter = map.magFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    this.thinDirtMat.uniforms.uPrevMask.value = s.readRT.texture;
+    this.thinDirtMat.uniforms.uKeep.value = map;
+    this.quadMesh.material = this.thinDirtMat;
+    this.renderer.setRenderTarget(s.writeRT);
+    this.renderer.render(this.quadScene, this.orthoCam);
+    map.dispose();
+    s.swap();
+    if (s.onMaskSwapped) s.onMaskSwapped(s.readRT.texture);
   }
 
   getOverallProgress() {
@@ -776,3 +921,12 @@ export class DirtSimulation {
 }
 
 const _tmpVec = new THREE.Vector3();
+const _reachDir = new THREE.Vector3();
+// About one nook in three keeps its dirt, decided by where it is, so it is the same nook every time.
+const isDirtyPocket = (p) => {
+  const h = Math.sin(Math.floor(p.x / 0.8) * 127.1 + Math.floor(p.y / 0.8) * 311.7 + Math.floor(p.z / 0.8) * 74.7) * 43758.5453;
+  return h - Math.floor(h) < 0.35;
+};
+const _reachEye = new THREE.Vector3();
+// Straight out from the surface first, then leaning to each side: [angle, how far to lean].
+const REACH_DIRECTIONS = [[0, 0], ...[0.6, 1.6].flatMap((lean) => [0, 1, 2, 3, 4, 5].map((i) => [(i * Math.PI) / 3, lean]))];

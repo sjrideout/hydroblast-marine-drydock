@@ -466,8 +466,8 @@ export class EncrustationSystem {
           normal: s.normal.clone(),
           quat,
           baseScale: scale,
-          hp: (0.75 + Math.random() * 0.55) * (job.hardness || 1.0),
-          maxHp: (0.75 + Math.random() * 0.55) * (job.hardness || 1.0),
+          hp: (0.75 + Math.random() * 0.55) * (job.barnacles || 1.0),
+          maxHp: (0.75 + Math.random() * 0.55) * (job.barnacles || 1.0),
           alive: true,
           shake: 0,
           surface: s.surface
@@ -708,7 +708,7 @@ export class EncrustationSystem {
         const stress = hardPower * falloff;
         // Authentic resistance threshold matching the hull barnacle balance!
         if (stress > 0.24) {
-          b.hp -= (stress - 0.16) * dt * 2.15;
+          b.hp -= (stress - 0.16) * dt * 2.0;
           b.shake = 1.0;
           if (b.hp <= 0) {
             b.alive = false;

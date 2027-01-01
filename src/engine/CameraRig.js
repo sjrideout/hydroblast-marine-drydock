@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 
+// On touch screens the water lands this far above the finger, so the finger never hides it.
+const TOUCH_LIFT_PX = 64;
+
 /**
  * Dual-Mode Desktop + iPhone Touch Camera & Movement Controller:
  *  - Desktop Free-Aim (Default): Left-click sprays under cursor; Right-drag or Q/E looks;
  *    WASD walks; Space/C elevates/crouches; Scroll zooms; F toggles FPS Pointer Lock.
  *  - iPhone / Touch Web App:
- *    - 1-finger drag in Spray Mode aims & washes directly under your fingertip!
+ *    - 1-finger drag in Spray Mode aims & washes just above your fingertip, where you can see it!
  *    - 1-finger drag in Look Mode orbits/looks around the boat.
  *    - 2-finger drag orbits/looks anytime + 2-finger pinch zooms smoothly in/out!
  *    - On-screen D-Pad & Up/Crouch virtual buttons walk smoothly around the pier & under the keel.
@@ -107,8 +110,9 @@ export class CameraRig {
     }
   }
 
-  _updateNDCFromClient(clientX, clientY) {
+  _aimAboveFinger(clientX, fingerY) {
     const rect = this.domElement.getBoundingClientRect();
+    const clientY = Math.max(rect.top, fingerY - TOUCH_LIFT_PX);
     this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     if (this.onTouchReticle) this.onTouchReticle(clientX, clientY);
@@ -190,7 +194,7 @@ export class CameraRig {
         this.lastSingleTouchX = t.clientX;
         this.lastSingleTouchY = t.clientY;
         this.lastPinchDist = null;
-        this._updateNDCFromClient(t.clientX, t.clientY);
+        this._aimAboveFinger(t.clientX, t.clientY);
         if (this.touchMode === 'spray' && this.onTouchSpray) {
           this.onTouchSpray(true);
         }
@@ -214,7 +218,7 @@ export class CameraRig {
       if (e.touches.length === 1) {
         const t = e.touches[0];
         if (this.touchMode === 'spray') {
-          this._updateNDCFromClient(t.clientX, t.clientY);
+          this._aimAboveFinger(t.clientX, t.clientY);
           if (this.onTouchSpray) this.onTouchSpray(true);
         } else {
           const dx = t.clientX - this.lastSingleTouchX;
