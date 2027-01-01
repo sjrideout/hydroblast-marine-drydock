@@ -8,6 +8,11 @@ export class AudioEngine {
     this.muted = false;
     this.initialized = false;
     this.nodes = {};
+    // The surf and the motor never stop by themselves, so go quiet while the game is in the background.
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx || this.ctx.state === 'closed') return;
+      (document.hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
+    });
   }
 
   ensureInit() {

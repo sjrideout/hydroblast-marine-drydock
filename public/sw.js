@@ -1,4 +1,5 @@
-const CACHE_NAME = 'hydroblast-v2';
+// The build replaces BUILD with a code made from every file in the game, so each new version gets a new name and old files are dropped.
+const CACHE_NAME = 'hydroblast-BUILD';
 
 const PRECACHE_URLS = [
   './',
