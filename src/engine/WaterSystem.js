@@ -684,8 +684,8 @@ export class WaterSystem {
           .normalize();
       }
 
-      const halfWidthSlope = nozzle.isTurbo ? 0.028 : nozzle.fanHalfAngle;
-      const halfThickSlope = nozzle.isTurbo ? 0.028 : Math.max(nozzle.fanThickness * 0.65, 0.018);
+      const halfWidthSlope = nozzle.isTurbo ? 0.045 : nozzle.fanHalfAngle;
+      const halfThickSlope = nozzle.isTurbo ? 0.045 : Math.max(nozzle.fanThickness * 0.65, 0.018);
 
       for (let p = 0; p < 2; p++) {
         const baseV = p * vertsPerPlane;
@@ -726,7 +726,7 @@ export class WaterSystem {
     // 2. Surface Impact Hydraulic Sheet + Physics Splash Emission
     if (isSpraying && hasHit) {
       const hitNormal = hit.worldNormal;
-      const impactSpan = Math.max(0.14, hit.distance * (nozzle.isTurbo ? 0.11 : nozzle.fanHalfAngle) * 2.3);
+      const impactSpan = Math.max(0.14, hit.distance * (nozzle.isTurbo ? 0.18 : nozzle.fanHalfAngle) * 2.3);
       this.impactMesh.visible = true;
       this.impactMesh.position.copy(hit.point).addScaledVector(hitNormal, 0.016);
       // Orient sheet flat against hit surface

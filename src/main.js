@@ -633,7 +633,7 @@ class HydroBlastGame {
       bar.style.height = '10px';
       bar.style.borderRadius = '50%';
     } else {
-      const span = Math.round(18 + n.fanHalfAngle * 130);
+      const span = Math.round(18 + n.fanHalfAngle * 80);
       const thick = n.isSoap ? 14 : 6;
       bar.style.width = `${this.isVerticalFan ? thick : span}px`;
       bar.style.height = `${this.isVerticalFan ? span : thick}px`;
@@ -701,6 +701,8 @@ class HydroBlastGame {
           }
         }
       }
+
+      this.dirtSim.ignoreUnreachableDirt(this.jobManager.raycastTargets);
 
       this.requestShadowUpdate();
       this.waterSystem.resetSlipwayWetness();
@@ -1151,8 +1153,9 @@ class HydroBlastGame {
         impactPsiDisplay = Math.round(washer.psi * nozzle.pressureFocus * standoff * Math.pow(facing, 0.70));
 
         // Close-range face-on spray splashes realistic water beads onto the camera lens!
-        if (distFromNozzle < 2.35 && facing > 0.45) {
-          closeSplashRate = (2.35 - distFromNozzle) * facing * 5.2 * (washer.gpm / 1.8);
+        const distFromEyes = this.camera.position.distanceTo(primaryHit.point);
+        if (distFromEyes < 2.2 && facing > 0.45) {
+          closeSplashRate = (2.2 - distFromEyes) * facing * 5.2 * (washer.gpm / 1.8);
         }
 
         if (surf && simDt > 0) {
@@ -1172,6 +1175,8 @@ class HydroBlastGame {
             softCut: nozzle.softCut,
             hardCut: nozzle.hardCut,
             hardness: currentJob.hardness,
+            grime: currentJob.grime,
+            flow: Math.sqrt(washer.gpm / 1.4),
             isSoap: nozzle.isSoap,
             isTurbo: nozzle.isTurbo,
             turboAngle: this.waterSystem.turboAngle

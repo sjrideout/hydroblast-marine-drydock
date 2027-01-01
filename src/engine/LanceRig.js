@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+const MIN_TIP_GAP = 1.0; // metres kept between the nozzle and the surface
+
 /**
  * Multi-Tier High-Detail 3D Pressure Washer Lance Rig + Live Dynamic Catenary Hose
  * - Visually upgrades across all 4 washer tiers (HarborCraft -> HydroMax -> AquaForce -> Poseidon Dual-Barrel)
@@ -15,6 +17,8 @@ export class LanceRig {
 
     this.pivot = new THREE.Group();
     this.root.add(this.pivot);
+    // The gun is modelled with its tip toward -Z, and lookAt points +Z at the target.
+    this.pivot.rotation.y = Math.PI;
 
     // PBR Materials
     this.bodyMat = new THREE.MeshPhysicalMaterial({
@@ -273,6 +277,14 @@ export class LanceRig {
 
     this.currentAimTarget.lerp(aimWorldPoint, Math.min(1, dt * 26));
     this.root.lookAt(this.currentAimTarget);
+
+    // Pull the gun back when standing close, so its tip never pokes into the hull.
+    const tipReach = -this.nozzleTip.position.z;
+    const room = this.root.position.distanceTo(this.currentAimTarget) - tipReach - MIN_TIP_GAP;
+    if (room < 0) {
+      _f.copy(this.currentAimTarget).sub(this.root.position).normalize();
+      this.root.position.addScaledVector(_f, room);
+    }
 
     this.rollAngle += (this.targetRoll - this.rollAngle) * Math.min(1, dt * 16);
     this.tipMesh.rotation.z = this.rollAngle;

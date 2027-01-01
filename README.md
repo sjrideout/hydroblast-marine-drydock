@@ -12,13 +12,13 @@ A hyperrealistic Three.js WebGL2 power-washing simulator built for desktop brows
   - Volumetric backlit aerosol mist drifting in the coastal breeze
   - Real-time concrete slipway puddle accumulation & expanding water ripples
 - **FPS Profiler & Time-Scale Mode (`src/engine/DebugHUD.js`)**: Live FPS, 1% low, frame-time sparkline, draw calls, triangles, active water droplets/mist counts, plus `0×` freeze-frame, `0.1×` bullet-time slow-mo, and up to `5×` fast-forward simulation speed while keeping camera motion realtime.
-- **Progression & Upgrades**: Earn money from 6 marine dry-dock contracts to unlock stronger washers (1,800 → 5,200 PSI), narrow chisel & pinpoint nozzles (`40°`, `25°`, `15°`, `0°`), Rotary Turbo Nozzle, Marine Bio-Foam Cannon, and High-Flow Carbon Lance.
+- **Progression & Upgrades**: Sixteen jobs in order of difficulty. Earn money to unlock stronger washers (1,800 → 5,200 PSI), narrow chisel & pinpoint nozzles (`40°`, `25°`, `15°`, `0°`), Rotary Turbo Nozzle, Marine Bio-Foam Cannon, and High-Flow Carbon Lance.
 - **iPhone Web App Ready**: Full touch controls (1-finger aim & wash, 2-finger orbit & pinch zoom, virtual D-pad & Up/Low controls), safe-area insets, and iOS PWA manifest/icons.
 
 ## Controls
 
 - **Desktop**: `Left-Click` Spray · `Right-Drag` / `Q E` Look · `WASD` Walk · `Space` / `C` Up / Crouch · `1–6` Nozzles · `R` Rotate Fan · `Tab` Scan Dirt · `B` Shop · `J` Jobs · `[` `]` Slow-Mo / Fast-Forward · `P` Debug Panel · `F` FPS Pointer Lock
-- **iPhone / Touch**: 1-finger drag directly washes under your finger · 2-finger drag orbits & pinch zooms · Tap **💦 Spray / 👁 Look** to switch 1-finger mode · Use on-screen D-pad & `↑ Up` / `↓ Low` to walk around the hull.
+- **iPhone / Touch**: 1-finger drag washes just above your finger, so you can see the spot · 2-finger drag orbits & pinch zooms · Tap **💦 Spray / 👁 Look** to switch 1-finger mode · Use on-screen D-pad & `↑ Up` / `↓ Low` to walk around the hull.
 
 ## CC0 Assets
 
@@ -32,3 +32,14 @@ All 3D models, HDRI sky lighting, and concrete PBR textures are public-domain **
 npm install
 npm run dev
 ```
+
+## Checking the difficulty
+
+With the recommended rig every job should take about 2 to 5 minutes, and much longer with a weaker one. `tools/clean-times.mjs` measures this with a stand-in player that walks and aims at human speed, on a clock that runs faster than real time:
+
+```bash
+npm install --no-save playwright && npx playwright install chromium
+node tools/clean-times.mjs '[{"job":"jet_ski","washer":"harborcraft_1800","nozzle":"25"}]'
+```
+
+`sec` is how long the job took. The numbers to tune are `hardness`, `grime` and `barnacles` on each job in `src/config/gameData.js`.
