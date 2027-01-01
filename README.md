@@ -20,6 +20,8 @@ A hyperrealistic Three.js WebGL2 power-washing simulator built for desktop brows
 - **Desktop**: `Left-Click` Spray · `Right-Drag` / `Q E` Look · `WASD` Walk · `Space` / `C` Up / Crouch · `1–6` Nozzles · `R` Rotate Fan · `Tab` Scan Dirt · `B` Shop · `J` Jobs · `F` FPS Pointer Lock
 - **iPhone / Touch**: 1-finger drag washes just above your finger, so you can see the spot · 2-finger drag orbits & pinch zooms · Tap **💦 Spray / 👁 Look** to switch 1-finger mode · Use on-screen D-pad & `↑ Up` / `↓ Low` to walk around the hull.
 
+A new player gets three short tips on their first job (spray, Scan, View). To see them again, clear the site's saved data. Spraying from too far shows a "Step closer" button that walks you into range.
+
 ## CC0 Assets
 
 All 3D models, HDRI sky lighting, and concrete PBR textures are public-domain **CC0 1.0**:

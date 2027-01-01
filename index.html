@@ -74,6 +74,9 @@
         <button type="button" class="hud-btn" id="btn-vision" title="Pulse Dirt Vision (Tab / X)">
           <span>Scan</span><kbd>Tab</kbd>
         </button>
+        <button type="button" class="hud-btn" id="btn-view" title="Move to another side (V)">
+          <span>View</span><kbd>V</kbd>
+        </button>
         <button type="button" class="hud-btn btn-icon" id="btn-more-menu" aria-expanded="false" aria-label="More options" title="More options">
           <span>☰</span>
         </button>
@@ -86,9 +89,6 @@
           <strong id="washer-psi">1,800 PSI · 1.8 GPM</strong>
         </div>
         <div class="more-menu-grid">
-          <button type="button" class="hud-btn" id="btn-view" title="Cycle Quick Camera Vantage (V)">
-            <span id="view-btn-label">View</span><kbd>V</kbd>
-          </button>
           <button type="button" class="hud-btn" id="btn-lighting" title="Cycle Time of Day Lighting (L)">
             <span id="lighting-btn-label">☀ Day</span><kbd>L</kbd>
           </button>
@@ -111,8 +111,17 @@
       </div>
     </section>
 
-    <!-- Floating Part Completion / Cash Toast Stack -->
-    <div id="toast-stack" aria-live="polite"></div>
+    <!-- First-job guide, the "too far" hint, and part completion / cash toasts, stacked so they never overlap -->
+    <div id="toast-stack" aria-live="polite">
+      <div class="guide" id="guide" hidden>
+        <div class="guide-lines">
+          <strong id="guide-text"></strong>
+          <span class="guide-turn">Turn your phone sideways for a wider view</span>
+        </div>
+        <button type="button" class="guide-close" id="guide-close" aria-label="Hide tips">✕</button>
+      </div>
+      <button type="button" class="range-hint" id="range-hint" hidden>Too far to clean. <b>Step closer</b></button>
+    </div>
 
     <!-- Performance Profiler & Time-Scale Debugger (off for players; see the README for how to turn it on) -->
     <aside class="hud-panel hud-debug hidden" id="debug-panel" aria-label="Performance debugger and simulation speed">
@@ -304,7 +313,7 @@
       <header class="modal-header">
         <div>
           <span class="modal-kicker">OPERATOR HANDBOOK</span>
-          <h1 id="controls-title">Optimal Desktop &amp; Mobile Controls</h1>
+          <h1 id="controls-title">Controls</h1>
         </div>
         <form method="dialog">
           <button type="submit" class="modal-close" aria-label="Close controls guide">✕</button>
@@ -337,7 +346,7 @@
             <div class="ctrl-row"><span>Zen Mode (Hide HUD)</span><kbd>Z</kbd></div>
             <div class="ctrl-row"><span>Mute</span><kbd>M</kbd></div>
           </div>
-          <div class="controls-group">
+          <div class="controls-group controls-touch">
             <h3>iPhone &amp; Touch</h3>
             <div class="ctrl-row"><span>1-Finger Drag (Spray Mode)</span><kbd>Wash Above Finger</kbd></div>
             <div class="ctrl-row"><span>1-Finger Drag (Look Mode)</span><kbd>Pan &amp; Tilt</kbd></div>

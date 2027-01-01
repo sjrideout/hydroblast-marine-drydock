@@ -44,6 +44,14 @@ try {
   await page.waitForTimeout(1000);
   check(true, 'the game opens');
 
+  // A new player gets the first tip, and an upright phone keeps every button on the screen.
+  check(await page.locator('#guide').isVisible(), 'a new player sees the first tip');
+  await page.setViewportSize({ width: 360, height: 740 });
+  const cutOff = await page.evaluate(() => [...document.querySelectorAll('#hud button')]
+    .filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth); }).map(b => b.id || b.textContent.trim()));
+  check(!cutOff.length, 'every button fits on an upright phone' + (cutOff.length ? ': cut off ' + cutOff : ''));
+  await page.setViewportSize(VIEW);
+
   // Every picture and icon that phones and link previews ask for.
   const linked = await page.evaluate(() => [
     ...[...document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"],link[rel="manifest"]')].map(l => l.href),
