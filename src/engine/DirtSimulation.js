@@ -336,6 +336,19 @@ void main() {
 }
 `;
 
+// Thins the starting dirt by a coarse map: 0 leaves a spot clean, 1 leaves it as dirty as it was
+const THIN_DIRT_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D uPrevMask;
+uniform sampler2D uKeep;
+varying vec2 vUv;
+void main() {
+  vec4 cur = texture2D(uPrevMask, vUv);
+  float keep = texture2D(uKeep, vUv).r;
+  gl_FragColor = vec4(cur.rg * keep, cur.ba);
+}
+`;
+
 // Downsample pass for accurate GPU-to-CPU cleanliness readout
 const DOWNSAMPLE_FRAG = /* glsl */ `
 precision highp float;
@@ -499,6 +512,14 @@ export class DirtSimulation {
       vertexShader: COPY_VERT,
       fragmentShader: CLEAR_DIRT_FRAG,
       uniforms: { uPrevMask: { value: null } },
+      depthTest: false,
+      depthWrite: false
+    });
+
+    this.thinDirtMat = new THREE.ShaderMaterial({
+      vertexShader: COPY_VERT,
+      fragmentShader: THIN_DIRT_FRAG,
+      uniforms: { uPrevMask: { value: null }, uKeep: { value: null } },
       depthTest: false,
       depthWrite: false
     });
@@ -757,17 +778,23 @@ export class DirtSimulation {
   }
 
   /**
-   * Leaves dirt that no player could ever reach (inside the cabin, under the seats) out of the percentage.
-   * Without this some jobs stop short of the finish line with nothing left to wash. Call it right after a job loads.
+   * Dirt that no player could ever reach (inside the cabin, under the seats) starts clean and is left out of the
+   * percentage. Without this some jobs stop short of the finish line with nothing left to wash. Most of the nooks that
+   * can only be hit from a narrow angle start clean too, and the rest stay dirty for players who like hunting for them.
+   * Call it right after a job loads.
    */
-  ignoreUnreachableDirt(obstacles) {
+  clearHardToReachDirt(obstacles) {
     const N = this.sampleSize;
     const ray = new THREE.Raycaster();
     ray.firstHitOnly = true;
-    const canBeReached = (p, n) => {
+    // 0 = no angle reaches this spot, 1 = it is wide open from every side.
+    const openness = (p, n) => {
+      let open = 0;
+      let all = 0;
       for (const [side, lift] of REACH_DIRECTIONS) {
         _reachDir.set(Math.cos(side), 0, Math.sin(side)).multiplyScalar(lift).add(n).normalize();
         if (_reachDir.dot(n) < 0.15) continue;
+        all += _reachDir.dot(n);
         _reachEye.copy(p).addScaledVector(_reachDir, 2.0);
         if (_reachEye.y < 0.52 || _reachEye.y > 4.85) {
           // The camera stays between knee height and a raised platform, so look from the closest height it can have.
@@ -776,12 +803,13 @@ export class DirtSimulation {
         _reachDir.copy(_reachEye).sub(p);
         const dist = _reachDir.length();
         _reachDir.divideScalar(dist);
-        if (_reachDir.dot(n) < 0.15) continue;
+        const facing = _reachDir.dot(n);
+        if (facing < 0.15) continue;
         ray.set(_tmpVec.copy(p).addScaledVector(_reachDir, 0.05), _reachDir);
         ray.far = dist;
-        if (ray.intersectObjects(obstacles, false).length === 0) return true;
+        if (ray.intersectObjects(obstacles, false).length === 0) open += facing;
       }
-      return false;
+      return all > 0 ? open / all : 0;
     };
 
     const prevTarget = this.renderer.getRenderTarget();
@@ -792,6 +820,8 @@ export class DirtSimulation {
       const index = s.mesh.geometry.index;
       const tris = (index ? index.count : position.count) / 3;
       const cells = new Uint8Array(N * N);
+      const open = new Float32Array(N * N).fill(-1);
+      const keep = new Float32Array(N * N).fill(-1);
       const P = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
       const point = new THREE.Vector3();
       const normal = new THREE.Vector3();
@@ -805,7 +835,7 @@ export class DirtSimulation {
         let placed = false;
         for (let y = Math.max(0, Math.ceil(Math.min(v0, v1, v2))); y <= Math.min(N - 1, Math.max(v0, v1, v2)); y++) {
           for (let x = Math.max(0, Math.ceil(Math.min(u0, u1, u2))); x <= Math.min(N - 1, Math.max(u0, u1, u2)); x++) {
-            if (cells[y * N + x]) continue;
+            if (open[y * N + x] > 0) continue;
             const b = ((x - u0) * (v2 - v0) - (u2 - u0) * (y - v0)) / area;
             const c = ((u1 - u0) * (y - v0) - (x - u0) * (v1 - v0)) / area;
             if (b < 0 || c < 0 || b + c > 1) continue;
@@ -815,7 +845,10 @@ export class DirtSimulation {
               normal.subVectors(P[1], P[0]).cross(_reachEye.subVectors(P[2], P[0])).normalize();
             }
             point.copy(P[0]).multiplyScalar(1 - b - c).addScaledVector(P[1], b).addScaledVector(P[2], c);
-            if (canBeReached(point, normal)) {
+            const o = openness(point, normal);
+            open[y * N + x] = o;
+            keep[y * N + x] = o > 0.05 && isDirtyPocket(point) ? 1 : THREE.MathUtils.smoothstep(o, 0.1, 0.35);
+            if (o > 0) {
               cells[y * N + x] = 1;
               counted++;
             }
@@ -824,10 +857,36 @@ export class DirtSimulation {
       }
       // Parts made of slivers too small to sample keep the plain measurement.
       s.countedCells = counted >= 12 ? cells : null;
+      if (s.countedCells) this._thinDirt(s, keep);
       s.initialDirtSum = Math.max(0.01, this._measureRawDirtSum(s));
     }
     this.renderer.setRenderTarget(prevTarget);
     this.renderer.autoClear = prevAutoClear;
+  }
+
+  _thinDirt(s, keep) {
+    const N = this.sampleSize;
+    // Spread values past the edges of each UV island, so blending between cells never picks up an empty one.
+    for (let pass = 0; pass < 3; pass++) {
+      const from = keep.slice();
+      for (let i = 0; i < from.length; i++) {
+        if (from[i] >= 0) continue;
+        const x = i % N;
+        const near = [x > 0 ? from[i - 1] : -1, x < N - 1 ? from[i + 1] : -1, from[i - N] ?? -1, from[i + N] ?? -1].filter((v) => v >= 0);
+        if (near.length) keep[i] = near.reduce((a, b) => a + b) / near.length;
+      }
+    }
+    const map = new THREE.DataTexture(Uint8Array.from(keep, (v) => (v < 0 ? 255 : Math.round(v * 255))), N, N, THREE.RedFormat);
+    map.minFilter = map.magFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    this.thinDirtMat.uniforms.uPrevMask.value = s.readRT.texture;
+    this.thinDirtMat.uniforms.uKeep.value = map;
+    this.quadMesh.material = this.thinDirtMat;
+    this.renderer.setRenderTarget(s.writeRT);
+    this.renderer.render(this.quadScene, this.orthoCam);
+    map.dispose();
+    s.swap();
+    if (s.onMaskSwapped) s.onMaskSwapped(s.readRT.texture);
   }
 
   getOverallProgress() {
@@ -863,6 +922,11 @@ export class DirtSimulation {
 
 const _tmpVec = new THREE.Vector3();
 const _reachDir = new THREE.Vector3();
+// About one nook in three keeps its dirt, decided by where it is, so it is the same nook every time.
+const isDirtyPocket = (p) => {
+  const h = Math.sin(Math.floor(p.x / 0.8) * 127.1 + Math.floor(p.y / 0.8) * 311.7 + Math.floor(p.z / 0.8) * 74.7) * 43758.5453;
+  return h - Math.floor(h) < 0.35;
+};
 const _reachEye = new THREE.Vector3();
 // Straight out from the surface first, then leaning to each side: [angle, how far to lean].
 const REACH_DIRECTIONS = [[0, 0], ...[0.6, 1.6].flatMap((lean) => [0, 1, 2, 3, 4, 5].map((i) => [(i * Math.PI) / 3, lean]))];

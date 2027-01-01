@@ -81,7 +81,7 @@
 
       <!-- Secondary Actions Popover (hidden until ☰ tapped) -->
       <div class="more-menu hidden" id="more-menu" role="menu">
-        <div class="more-rig-chip">
+        <div class="more-rig-chip" id="rig-chip">
           <span id="washer-name">HarborCraft 1800</span>
           <strong id="washer-psi">1,800 PSI · 1.8 GPM</strong>
         </div>
@@ -104,9 +104,6 @@
           <button type="button" class="hud-btn" id="btn-mute" title="Mute / Unmute (M)">
             <span id="mute-icon">🔊</span><span>Audio</span><kbd>M</kbd>
           </button>
-          <button type="button" class="hud-btn" id="btn-perf-toggle" title="Toggle Performance HUD (P)">
-            <span>📊 Perf</span><kbd>P</kbd>
-          </button>
           <button type="button" class="hud-btn" id="btn-controls" title="Controls Guide (?)">
             <span>? Controls</span>
           </button>
@@ -117,7 +114,7 @@
     <!-- Floating Part Completion / Cash Toast Stack -->
     <div id="toast-stack" aria-live="polite"></div>
 
-    <!-- Performance Profiler & Time-Scale Debugger (hidden by default; toggle via ☰ -> Perf or P) -->
+    <!-- Performance Profiler & Time-Scale Debugger (off for players; see the README for how to turn it on) -->
     <aside class="hud-panel hud-debug hidden" id="debug-panel" aria-label="Performance debugger and simulation speed">
       <div class="dbg-header">
         <div class="dbg-title-row">
@@ -334,12 +331,11 @@
             <div class="ctrl-row"><span>FPS Pointer-Lock Mode</span><kbd>F</kbd></div>
           </div>
           <div class="controls-group">
-            <h3>Menus, Sky &amp; Profiler</h3>
+            <h3>Menus &amp; Sky</h3>
             <div class="ctrl-row"><span>Shop / Job Contracts</span><kbd>B</kbd> / <kbd>J</kbd></div>
             <div class="ctrl-row"><span>Cycle Time-of-Day Sky</span><kbd>L</kbd></div>
             <div class="ctrl-row"><span>Zen Mode (Hide HUD)</span><kbd>Z</kbd></div>
-            <div class="ctrl-row"><span>Sim Speed Slow / Fast / 1×</span><kbd>[</kbd> / <kbd>]</kbd> / <kbd>\</kbd></div>
-            <div class="ctrl-row"><span>Toggle FPS Profiler / Mute</span><kbd>P</kbd> / <kbd>M</kbd></div>
+            <div class="ctrl-row"><span>Mute</span><kbd>M</kbd></div>
           </div>
           <div class="controls-group">
             <h3>iPhone &amp; Touch</h3>

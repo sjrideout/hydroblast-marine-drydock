@@ -11,13 +11,13 @@ A hyperrealistic Three.js WebGL2 power-washing simulator built for desktop brows
   - 3,200 Newtonian ballistic splash droplets + sheared algae/mud flecks with normal-reflected ricochet vectors
   - Volumetric backlit aerosol mist drifting in the coastal breeze
   - Real-time concrete slipway puddle accumulation & expanding water ripples
-- **FPS Profiler & Time-Scale Mode (`src/engine/DebugHUD.js`)**: Live FPS, 1% low, frame-time sparkline, draw calls, triangles, active water droplets/mist counts, plus `0×` freeze-frame, `0.1×` bullet-time slow-mo, and up to `5×` fast-forward simulation speed while keeping camera motion realtime.
+- **FPS Profiler & Time-Scale Mode (`src/engine/DebugHUD.js`)**: Live FPS, 1% low, frame-time sparkline, draw calls, triangles, active water droplets/mist counts, plus `0×` freeze-frame, `0.1×` bullet-time slow-mo, and up to `5×` fast-forward simulation speed while keeping camera motion realtime. It is off for players: open the game with `?debug`, or tap the washer name in the ☰ menu seven times, to turn it on or off. While it is on, `P` hides the panel and `[` `]` `\` change the speed.
 - **Progression & Upgrades**: Sixteen jobs in order of difficulty. Earn money to unlock stronger washers (1,800 → 5,200 PSI), narrow chisel & pinpoint nozzles (`40°`, `25°`, `15°`, `0°`), Rotary Turbo Nozzle, Marine Bio-Foam Cannon, and High-Flow Carbon Lance.
 - **iPhone Web App Ready**: Full touch controls (1-finger aim & wash, 2-finger orbit & pinch zoom, virtual D-pad & Up/Low controls), safe-area insets, and iOS PWA manifest/icons.
 
 ## Controls
 
-- **Desktop**: `Left-Click` Spray · `Right-Drag` / `Q E` Look · `WASD` Walk · `Space` / `C` Up / Crouch · `1–6` Nozzles · `R` Rotate Fan · `Tab` Scan Dirt · `B` Shop · `J` Jobs · `[` `]` Slow-Mo / Fast-Forward · `P` Debug Panel · `F` FPS Pointer Lock
+- **Desktop**: `Left-Click` Spray · `Right-Drag` / `Q E` Look · `WASD` Walk · `Space` / `C` Up / Crouch · `1–6` Nozzles · `R` Rotate Fan · `Tab` Scan Dirt · `B` Shop · `J` Jobs · `F` FPS Pointer Lock
 - **iPhone / Touch**: 1-finger drag washes just above your finger, so you can see the spot · 2-finger drag orbits & pinch zooms · Tap **💦 Spray / 👁 Look** to switch 1-finger mode · Use on-screen D-pad & `↑ Up` / `↓ Low` to walk around the hull.
 
 ## CC0 Assets

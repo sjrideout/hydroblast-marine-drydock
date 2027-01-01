@@ -274,15 +274,6 @@ class HydroBlastGame {
       });
     }
 
-    // Perf HUD toggle (hidden by default to keep viewport uncluttered)
-    const perfToggleBtn = document.getElementById('btn-perf-toggle');
-    if (perfToggleBtn) {
-      perfToggleBtn.addEventListener('click', () => {
-        const panel = document.getElementById('debug-panel');
-        if (panel) panel.classList.toggle('hidden');
-      });
-    }
-
     // Interactive Before/After split slider
     this.ui.compareSlider.addEventListener('input', (e) => {
       const pct = Number(e.target.value);
@@ -702,7 +693,7 @@ class HydroBlastGame {
         }
       }
 
-      this.dirtSim.ignoreUnreachableDirt(this.jobManager.raycastTargets);
+      this.dirtSim.clearHardToReachDirt(this.jobManager.raycastTargets);
 
       this.requestShadowUpdate();
       this.waterSystem.resetSlipwayWetness();

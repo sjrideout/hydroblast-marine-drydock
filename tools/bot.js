@@ -101,7 +101,7 @@ export async function play(game, { job, washer, upgrades = [], nozzle = '25', li
   Object.assign(game.progress, { activeWasherId: washer, ownedWashers: [washer], ownedUpgrades: upgrades, money: 0, totalEarned: 0, completedJobs: [] });
   game.lanceRig.setWasherStyle(game.activeWasher, game.hasExtension);
   game.activeNozzleId = nozzle; game.lanceRig.setNozzleStyle(game.activeNozzle, false);
-  const ig = game.dirtSim.ignoreUnreachableDirt; if (ig && !game._timed) { game._timed = 1; game.dirtSim.ignoreUnreachableDirt = function (o) { const a = performance.now(); ig.call(this, o); this._ms = Math.round(performance.now() - a); }; }
+  const ig = game.dirtSim.clearHardToReachDirt; if (ig && !game._timed) { game._timed = 1; game.dirtSim.clearHardToReachDirt = function (o) { const a = performance.now(); ig.call(this, o); this._ms = Math.round(performance.now() - a); }; }
   await game.loadJobByIndex(JOBS.findIndex(j => j.id === job));
   const cam = game.camera, rig = game.cameraRig, rc = new THREE.Raycaster(); rc.firstHitOnly = true;
   const targets = game.jobManager.raycastTargets;
