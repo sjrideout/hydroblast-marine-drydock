@@ -23,6 +23,24 @@ const LIGHTING_ORDER = [
   { id: 'night', label: '🌙 Night' }
 ];
 
+// What a new player is told on their first job, one line at a time. Each goes away once it has been done.
+const TOUCH = window.matchMedia('(pointer: coarse)').matches;
+const GUIDE_KEY = 'hydroblast_guide_done';
+const GUIDE = [
+  { id: 'spray', text: TOUCH ? 'Wash this boat clean. Drag on it to spray.' : 'Wash this boat clean. Hold the mouse button to spray.' },
+  { id: 'scan', text: `${TOUCH ? 'Tap' : 'Press'} Scan to light up the dirt that is left.` },
+  { id: 'view', text: `${TOUCH ? 'Tap' : 'Press'} View to move to another side.` },
+  { id: 'end', text: 'Clean every part to finish the job. Your pay buys stronger washers in the Shop.' }
+];
+
+// The upright phone view is so narrow that the boat would fill it, so it gets a taller angle.
+const BASE_FOV = 58;
+const MIN_SIDE_FOV = 46;
+function fovFor(aspect) {
+  const half = Math.tan(THREE.MathUtils.degToRad(MIN_SIDE_FOV / 2)) / aspect;
+  return Math.max(BASE_FOV, THREE.MathUtils.radToDeg(2 * Math.atan(half)));
+}
+
 /**
  * HydroBlast — Marine Dry-Dock Power Washing Simulator
  * Orchestrates WebGL2 rendering, GPU washing physics, 3D barnacles/clumps/discoveries,
@@ -73,6 +91,7 @@ class HydroBlastGame {
     this._bindInputs();
 
     this.loadJobByIndex(0).then(() => {
+      this._startGuide();
       this._animate();
     });
   }
@@ -128,10 +147,11 @@ class HydroBlastGame {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.08, 420);
+    this.camera = new THREE.PerspectiveCamera(fovFor(window.innerWidth / window.innerHeight), window.innerWidth / window.innerHeight, 0.08, 420);
 
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.fov = fovFor(this.camera.aspect);
       this.camera.updateProjectionMatrix();
       this.renderer.setPixelRatio(this.basePixelRatio * this.resScale);
       this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -201,13 +221,15 @@ class HydroBlastGame {
       orientBtn: document.getElementById('btn-orient'),
       orientIcon: document.getElementById('orient-icon'),
       orientLabel: document.getElementById('orient-label'),
+      guide: document.getElementById('guide'),
+      guideText: document.getElementById('guide-text'),
+      rangeHint: document.getElementById('range-hint'),
       toastStack: document.getElementById('toast-stack'),
       loadingVeil: document.getElementById('loading-veil'),
       loadingText: document.getElementById('loading-text'),
       fpsBtn: document.getElementById('btn-fps'),
       fpsBtnLabel: document.getElementById('fps-btn-label'),
       lightingBtnLabel: document.getElementById('lighting-btn-label'),
-      viewBtnLabel: document.getElementById('view-btn-label'),
       muteBtn: document.getElementById('btn-mute'),
       muteIcon: document.getElementById('mute-icon'),
       shopDialog: document.getElementById('shop-dialog'),
@@ -311,9 +333,59 @@ class HydroBlastGame {
       });
     }
 
+    this.ui.rangeHint.addEventListener('click', () => this._stepCloser());
+    document.getElementById('guide-close').addEventListener('click', () => this._endGuide());
+
     this._renderBankAndRig();
     this._renderNozzleRack();
     this._updateReticleShape();
+  }
+
+  _startGuide() {
+    let seen = this.progress.totalEarned > 0;
+    try { seen ||= Boolean(localStorage.getItem(GUIDE_KEY)); } catch (_) {}
+    if (seen) return;
+    this._showGuideStep(0);
+  }
+
+  _showGuideStep(i) {
+    this.guideStep = GUIDE[i];
+    this.ui.guideText.textContent = this.guideStep.text;
+    this.ui.guide.hidden = false;
+    if (this.guideStep.id === 'end') setTimeout(() => this._endGuide(), 7000);
+  }
+
+  /** The player did what a tip asks for. Doing it early or twice changes nothing. */
+  _guideDone(id) {
+    if (this.guideStep?.id === id) this._showGuideStep(GUIDE.indexOf(this.guideStep) + 1);
+  }
+
+  _endGuide() {
+    this.guideStep = null;
+    this.ui.guide.hidden = true;
+    try { localStorage.setItem(GUIDE_KEY, '1'); } catch (_) {}
+  }
+
+  /** Walks toward the spot that was out of reach, until the water cleans it well. */
+  _stepCloser() {
+    this.farUntil = 0;
+    const spot = this.farSpot;
+    if (!spot) return;
+    const away = this.camera.position.clone().sub(spot);
+    const pos = spot.clone().add(away.setLength(Math.min(away.length(), this.maxRange * 0.7)));
+    pos.y = Math.max(pos.y, 0.6);
+    this.cameraRig.animateToPose(pos.toArray(), spot.toArray(), 0.5);
+  }
+
+  /** Water that hits something but cannot clean it says so, and stays up long enough to be tapped. */
+  _updateRangeHint(tooFar, spot, dt) {
+    this.farTime = tooFar ? (this.farTime || 0) + dt : 0;
+    if (this.farTime > 0.5) {
+      this.farSpot = (this.farSpot || new THREE.Vector3()).copy(spot);
+      this.farUntil = this.clock.elapsedTime + 4;
+    }
+    const show = this.clock.elapsedTime < (this.farUntil || 0);
+    if (this.ui.rangeHint.hidden === show) this.ui.rangeHint.hidden = !show;
   }
 
   _bindInputs() {
@@ -522,6 +594,7 @@ class HydroBlastGame {
   }
 
   cycleQuickView() {
+    this._guideDone('view');
     const job = JOBS[this.currentJobIndex];
     const baseDist = Math.hypot(job.cameraStart.pos[0], job.cameraStart.pos[2]) * 0.92;
     const targetY = job.cameraStart.target[1];
@@ -536,7 +609,7 @@ class HydroBlastGame {
     this.vantageIdx = (this.vantageIdx + 1) % vantages.length;
     const v = vantages[this.vantageIdx];
     this.cameraRig.animateToPose(v.pos, v.target, 0.48);
-    this.ui.viewBtnLabel.textContent = v.name;
+    this.showToast(`View: ${v.name}`, null); // the button keeps its name, so it is always clear what it does
     this.audio.playNozzleClick();
   }
 
@@ -577,6 +650,7 @@ class HydroBlastGame {
   }
 
   triggerDirtVision() {
+    this._guideDone('scan');
     this.dirtVisionStrength = 1.9;
     this.audio.playNozzleClick();
 
@@ -664,7 +738,6 @@ class HydroBlastGame {
     this.vantageIdx = 0;
     this.flowStreak = 0;
     this.beforeSnapshotUrl = null;
-    this.ui.viewBtnLabel.textContent = 'View';
 
     this.ui.loadingText.textContent = `Hauling "${job.title}" onto dry-dock stands…`;
     this.ui.loadingVeil.classList.remove('hidden');
@@ -1008,7 +1081,15 @@ class HydroBlastGame {
           </button>
         </div>
       `;
-      card.querySelector('button').addEventListener('click', () => {
+      const startBtn = card.querySelector('button');
+      startBtn.addEventListener('click', () => {
+        // Any job started here wipes the one in progress, so that takes a second tap.
+        const done = this.dirtSim.getOverallProgress() * 100;
+        if (!this.jobFinishedFlag && done >= 1 && !startBtn.dataset.asked) {
+          startBtn.dataset.asked = '1';
+          startBtn.textContent = `Lose ${Math.floor(done)}% progress? Tap again`;
+          return;
+        }
         this.ui.jobsDialog.close();
         this.loadJobByIndex(idx);
       });
@@ -1076,6 +1157,7 @@ class HydroBlastGame {
     const washer = this.activeWasher;
     const nozzle = this.activeNozzle;
     const maxRange = washer.range + (this.hasExtension ? 2.2 : 0);
+    this.maxRange = maxRange;
 
     const aimPoint = primaryHit
       ? primaryHit.point
@@ -1109,6 +1191,7 @@ class HydroBlastGame {
     let poppingBarnacles = false;
     let canPopBarnacles = false;
     let closeSplashRate = 0;
+    let tooFar = false;
     let impactPsiDisplay = 0;
     let targetLabel = 'Aim at vessel — Hold Left-Click to Spray';
     let materialType = 'concrete';
@@ -1136,6 +1219,8 @@ class HydroBlastGame {
       } else {
         targetLabel = 'Dry-Dock Concrete Slipway';
       }
+
+      tooFar = activeSpraying && Boolean(surf) && !surf.isCompleted && distFromNozzle > maxRange;
 
       if (activeSpraying && distFromNozzle <= maxRange) {
         const powerMult = washer.powerMult * (this.hasExtension ? 1.22 : 1.0);
@@ -1186,6 +1271,12 @@ class HydroBlastGame {
           });
         }
       }
+    }
+
+    this._updateRangeHint(tooFar, primaryHit?.point, rawDt);
+    if (strippingDirt) {
+      this.washedTime = (this.washedTime || 0) + rawDt;
+      if (this.washedTime > 3) this._guideDone('spray');
     }
 
     // Build Flow Streak multiplier while actively stripping dirt smoothly; decays gently when idle
