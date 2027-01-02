@@ -41,6 +41,8 @@ export class CameraRig {
     this.lastMouseY = 0;
     this.pointerNDC = new THREE.Vector2(0, 0);
     this.isMoving = false;
+    this.analog = new THREE.Vector2(); // the thumb stick: x to the right, y forward
+    this.mover = null; // TouchMoves, when the player has picked another way to get around
 
     // Touch state for iPhone / iPad
     this.touchMode = 'spray'; // 'spray' | 'look'
@@ -130,6 +132,7 @@ export class CameraRig {
       this.keys.clear();
       this.isRightDragging = false;
       this.activeTouches.clear();
+      this.mover?.release();
       for (const k of Object.keys(this.virtualInput)) this.virtualInput[k] = false;
       if (this.onTouchSpray) this.onTouchSpray(false);
     });
@@ -184,13 +187,15 @@ export class CameraRig {
     });
 
     // Dedicated multi-touch handler for buttery iPhone Safari gestures
+    // Only fingers on the 3D view count (targetTouches): a thumb on the arrows is not half of a pinch.
     this.domElement.addEventListener('touchstart', (e) => {
       e.preventDefault();
+      if (this.mover?.active) return this.mover.touchStart(e);
       for (const t of e.changedTouches) {
         this.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
       }
       if (this.activeTouches.size === 1) {
-        const t = e.touches[0];
+        const t = e.targetTouches[0];
         this.lastSingleTouchX = t.clientX;
         this.lastSingleTouchY = t.clientY;
         this.lastPinchDist = null;
@@ -201,8 +206,8 @@ export class CameraRig {
       } else if (this.activeTouches.size >= 2) {
         // Two-finger look + pinch zoom overrides spray cleanly
         if (this.onTouchSpray) this.onTouchSpray(false);
-        const t0 = e.touches[0];
-        const t1 = e.touches[1];
+        const t0 = e.targetTouches[0];
+        const t1 = e.targetTouches[1];
         this.lastPinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
         this.lastMidX = (t0.clientX + t1.clientX) * 0.5;
         this.lastMidY = (t0.clientY + t1.clientY) * 0.5;
@@ -211,12 +216,13 @@ export class CameraRig {
 
     this.domElement.addEventListener('touchmove', (e) => {
       e.preventDefault();
+      if (this.mover?.active) return this.mover.touchMove(e);
       for (const t of e.changedTouches) {
         this.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
       }
 
-      if (e.touches.length === 1) {
-        const t = e.touches[0];
+      if (e.targetTouches.length === 1) {
+        const t = e.targetTouches[0];
         if (this.touchMode === 'spray') {
           this._aimAboveFinger(t.clientX, t.clientY);
           if (this.onTouchSpray) this.onTouchSpray(true);
@@ -228,9 +234,9 @@ export class CameraRig {
           this.yaw -= dx * 0.0055;
           this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.005, -1.25, 1.15);
         }
-      } else if (e.touches.length >= 2) {
-        const t0 = e.touches[0];
-        const t1 = e.touches[1];
+      } else if (e.targetTouches.length >= 2) {
+        const t0 = e.targetTouches[0];
+        const t1 = e.targetTouches[1];
         const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
         const midX = (t0.clientX + t1.clientX) * 0.5;
         const midY = (t0.clientY + t1.clientY) * 0.5;
@@ -255,17 +261,18 @@ export class CameraRig {
     }, { passive: false });
 
     const endTouch = (e) => {
+      if (this.mover?.active) return this.mover.touchEnd(e);
       for (const t of e.changedTouches) {
         this.activeTouches.delete(t.identifier);
       }
-      if (e.touches.length < 2) {
+      if (e.targetTouches.length < 2) {
         this.lastPinchDist = null;
       }
-      if (e.touches.length === 0) {
+      if (e.targetTouches.length === 0) {
         if (this.onTouchSpray) this.onTouchSpray(false);
-      } else if (e.touches.length === 1) {
-        this.lastSingleTouchX = e.touches[0].clientX;
-        this.lastSingleTouchY = e.touches[0].clientY;
+      } else if (e.targetTouches.length === 1) {
+        this.lastSingleTouchX = e.targetTouches[0].clientX;
+        this.lastSingleTouchY = e.targetTouches[0].clientY;
       }
     };
     this.domElement.addEventListener('touchend', endTouch, { passive: true });
@@ -327,6 +334,8 @@ export class CameraRig {
       return;
     }
 
+    if (this.mover?.onPath) return this.mover.update(dt);
+
     // Optimal ergonomic keyboard camera look: Arrow Keys (←/→ yaw, ↑/↓ pitch) + Q/E & T/G aliases!
     const turnSpeed = 1.65;
     if (this.keys.has('KeyQ') || this.keys.has('ArrowLeft')) this.yaw += turnSpeed * dt;
@@ -359,6 +368,9 @@ export class CameraRig {
       _camMove.normalize();
       const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 2.4 : 4.2;
       this.camera.position.addScaledVector(_camMove, speed * dt);
+    } else if (this.analog.lengthSq() > 0) {
+      this.isMoving = true;
+      this.camera.position.addScaledVector(_camForward, this.analog.y * 3.4 * dt).addScaledVector(_camRight, this.analog.x * 3.4 * dt);
     }
 
     if (this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.virtualInput.down) {
@@ -369,6 +381,7 @@ export class CameraRig {
 
     this.eyeHeight += (this.targetEyeHeight - this.eyeHeight) * Math.min(1, dt * 11);
     this.camera.position.y = this.eyeHeight;
+    this.mover?.keepOut();
     this._clampBounds();
   }
 }

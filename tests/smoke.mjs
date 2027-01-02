@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { Outline } from '../src/engine/TouchMoves.js';
 
 const DIR = 'dist'; // run npm run build first
 const VIEW = { width: 844, height: 390 };
@@ -27,6 +28,17 @@ const url = `http://localhost:${server.address().port}/`;
 
 const problems = [];
 const check = (ok, what) => void (ok ? console.log('ok   ' + what) : problems.push(what));
+// The way around a job, for the Circle and Map controls: here a plain 2 by 6 metre box with points inside it.
+const around = new Outline([[-1, -3], [1, -3], [1, 3], [-1, 3], [0, 0], [0.5, 2], [1, 0]]);
+let jump = 0, drift = 0, tooNear = 0;
+for (let u = 0; u < around.length; u += 0.05) {
+  const a = around.at(u, 2), b = around.at(u + 0.05, 2), back = around.nearest(a.x, a.z);
+  jump = Math.max(jump, Math.hypot(a.x - b.x, a.z - b.z));
+  drift = Math.max(drift, Math.abs(around.between(back.u, u)), Math.abs(back.d - 2));
+  tooNear = Math.max(tooNear, 2 - Math.hypot(Math.max(0, Math.abs(a.x) - 1), Math.max(0, Math.abs(a.z) - 3)));
+}
+check(jump < 0.06 && drift < 1e-6 && tooNear < 1e-6, 'the way around a job has no jumps and keeps its distance');
+
 // Machines without a graphics chip, like GitHub's, draw in software, which is slow.
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 try {
@@ -51,6 +63,15 @@ try {
     .filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth); }).map(b => b.id || b.textContent.trim()));
   check(!cutOff.length, 'every button fits on an upright phone' + (cutOff.length ? ': cut off ' + cutOff : ''));
   await page.setViewportSize(VIEW);
+
+  // Each way to move can be picked, shows its own controls, and is remembered.
+  const shown = { circle: '.touch-dpad', map: '#move-map', stick: '#btn-hold-spray', arrows: '#btn-touch-mode' };
+  for (const [mode, control] of Object.entries(shown)) {
+    await page.locator('#btn-move-mode').tap();
+    await page.locator(`[data-mode="${mode}"]`).tap();
+    check(await page.locator(control).isVisible() && !(await page.locator('#move-dialog').isVisible()), `the ${mode} controls can be picked`);
+  }
+  check(await page.evaluate(() => localStorage.getItem('hydroblast_move_mode')) === 'arrows', 'the way to move is remembered');
 
   // Every picture and icon that phones and link previews ask for.
   const linked = await page.evaluate(() => [
