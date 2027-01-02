@@ -117,6 +117,24 @@ export class JobManager {
         }
       }
       yBaseOffset = skidH;
+    } else if (job.rackY) {
+      // A plank rack that holds a small piece at eye level. Water that misses the piece lands on the planks.
+      const plankMat = new THREE.MeshStandardMaterial({ color: 0x6b5440, roughness: 0.9 });
+      const top = job.rackY + job.targetHeight + 0.2;
+      const bottom = job.rackY - 0.2;
+      const plankH = (top - bottom) / 5;
+      const addWood = (w, h, d, x, y, z) => {
+        const wood = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), plankMat);
+        wood.position.set(x, y, z);
+        wood.castShadow = true;
+        wood.receiveShadow = true;
+        wood.userData.label = 'Wooden Rack';
+        root.add(wood);
+        raycastTargets.push(wood);
+      };
+      for (let i = 0; i < 5; i++) addWood(1.9, plankH - 0.02, 0.05, 0, bottom + plankH * (i + 0.5), -0.17);
+      for (const x of [-0.72, 0.72]) addWood(0.12, top + 0.08, 0.1, x, (top + 0.08) / 2, -0.25);
+      yBaseOffset = job.rackY;
     }
 
     const model = heroGltf.scene;
@@ -242,11 +260,12 @@ export class JobManager {
         dirtStyle: opts.dirtStyle ?? job.dirtStyle,
         siltBase: opts.siltBase,
         crustBase: opts.crustBase,
-        rewardShare: opts.rewardShare / Math.max(1, meshes.length)
+        rewardShare: opts.rewardShare / Math.max(1, meshes.length),
+        doneAt: job.isFirstJob ? 0.9 : undefined
       });
 
       // Track milestone chimes (25%, 50%, 75%) on large hero single-mesh vessels for constant reward feedback!
-      surface.nextMilestone = 0.25;
+      if (!job.isFirstJob) surface.nextMilestone = 0.25;
 
       mesh.material = createWashableMaterial(baseOpts, surface, this.sharedUniforms);
       mesh.userData.washSurface = surface;

@@ -1309,6 +1309,15 @@ body.zen-mode .zen-exit-pill {
   cursor: ew-resize;
 }
 
+.compare-continue {
+  display: block;
+  margin: 12px auto 0;
+}
+
+#btn-compare-continue[hidden],
+#btn-complete-shop[hidden],
+#discovery-pill[hidden] { display: none; }
+
 /* Job Board Category Filter Pills */
 .jobs-filters {
   display: flex;
@@ -1825,6 +1834,16 @@ body.zen-mode .zen-exit-pill {
 
 @media (pointer: coarse) and (orientation: portrait) {
   .guide-turn { display: block; }
+}
+
+/* Sideways phones: the whole Before / After picture, its slider and the button fit without scrolling */
+@media (max-height: 520px) {
+  #compare-dialog .modal-kicker { display: none; }
+  #compare-dialog .modal-header { padding: 6px 14px; }
+  #compare-dialog .modal-body { padding: 10px 14px; }
+  .compare-stage { width: auto; height: calc(88vh - 150px); margin: 0 auto; }
+  .compare-range { margin-top: 6px; }
+  .compare-continue { margin-top: 4px; }
 }
 
 @media (max-height: 520px) {

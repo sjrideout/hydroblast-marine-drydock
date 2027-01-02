@@ -12,7 +12,7 @@ A hyperrealistic Three.js WebGL2 power-washing simulator built for desktop brows
   - Volumetric backlit aerosol mist drifting in the coastal breeze
   - Real-time concrete slipway puddle accumulation & expanding water ripples
 - **FPS Profiler & Time-Scale Mode (`src/engine/DebugHUD.js`)**: Live FPS, 1% low, frame-time sparkline, draw calls, triangles, active water droplets/mist counts, plus `0×` freeze-frame, `0.1×` bullet-time slow-mo, and up to `5×` fast-forward simulation speed while keeping camera motion realtime. It is off for players: open the game with `?debug`, or tap the washer name in the ☰ menu seven times, to turn it on or off. While it is on, `P` hides the panel and `[` `]` `\` change the speed.
-- **Progression & Upgrades**: Sixteen jobs in order of difficulty. Earn money to unlock stronger washers (1,800 → 5,200 PSI), narrow chisel & pinpoint nozzles (`40°`, `25°`, `15°`, `0°`), Rotary Turbo Nozzle, Marine Bio-Foam Cannon, and High-Flow Carbon Lance.
+- **Progression & Upgrades**: Seventeen jobs in order of difficulty, starting with a life ring that takes about 30 seconds. Earn money to unlock stronger washers (1,800 → 5,200 PSI), narrow chisel & pinpoint nozzles (`40°`, `25°`, `15°`, `0°`), Rotary Turbo Nozzle, Marine Bio-Foam Cannon, and High-Flow Carbon Lance.
 - **iPhone Web App Ready**: Full touch controls (1-finger aim & wash, 2-finger orbit & pinch zoom, four ways to move around), safe-area insets, and iOS PWA manifest/icons.
 
 ## Controls
@@ -27,7 +27,7 @@ A hyperrealistic Three.js WebGL2 power-washing simulator built for desktop brows
 
 The ways to move live in `src/engine/TouchMoves.js`. Circle and Map keep the camera on an outline drawn around each job's shape, so a new job needs no setup.
 
-A new player gets three short tips on their first job (spray, Scan, View). To see them again, clear the site's saved data. Spraying from too far shows a "Step closer" button that walks you into range.
+A new player starts on the life ring, which can be washed from one spot, and goes straight from the last bit of dirt to Before / After. The tips for spraying and Scan show there, and the one for View waits for the boat after it. To start over, clear the site's saved data. Players with a saved game open on the boat, and the life ring is in their job list. Spraying from too far shows a "Step closer" button that walks you into range.
 
 ## CC0 Assets
 
@@ -46,7 +46,7 @@ npm run dev
 
 ## Checking the difficulty
 
-With the recommended rig every job should take about 2 to 5 minutes, and much longer with a weaker one. `tools/clean-times.mjs` measures this with a stand-in player that walks and aims at human speed, on a clock that runs faster than real time:
+With the recommended rig every job should take about 2 to 5 minutes, and much longer with a weaker one. The life ring is the exception, at about 30 seconds. `tools/clean-times.mjs` measures this with a stand-in player that walks and aims at human speed, on a clock that runs faster than real time:
 
 ```bash
 npm install --no-save playwright && npx playwright install chromium
