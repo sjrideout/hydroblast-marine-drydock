@@ -1948,3 +1948,9 @@ body[data-move='map'] .move-map {
 .move-option strong { color: var(--text-main); font-size: 16px; }
 .move-option[aria-pressed='true'] { border-color: var(--accent-cyan); background: rgba(56, 189, 248, 0.14); }
 @media (orientation: landscape) { .move-list { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Opened from the iPhone home screen ---------- */
+/* iOS starts these apps one status bar short of the screen. A page that is a little taller gets the full height. */
+@media (display-mode: standalone) {
+  html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+}
