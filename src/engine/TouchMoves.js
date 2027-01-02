@@ -163,6 +163,10 @@ export class TouchMoves {
     // You look at the nearest place on a line through the middle of the job: straight at a long side, and back at the job from its ends.
     const hx = Math.max(...pts.map(([x]) => Math.abs(x))), hz = Math.max(...pts.map(([, z]) => Math.abs(z)));
     this.spine = { x: Math.max(0, hx - hz) * 0.75, z: Math.max(0, hz - hx) * 0.75 };
+    // The first job has dirt on one side only: you always look at its middle, and View never leads behind it.
+    this.front = job.isFirstJob ? this.outline.nearest(job.cameraStart.pos[0], job.cameraStart.pos[2]).u : null;
+    this.lookY = job.isFirstJob ? job.cameraStart.target[1] : null;
+    if (job.isFirstJob) this.spine = { x: 0, z: 0 };
     this.dMin = this.flat ? 0.3 : 1.1;
     this.dMax = clamp(WORLD - reach, 2, this.flat ? 5.5 : 5);
     this.maxY = clamp(this.flat ? 3.6 : this.top + 1.3, 2.2, HIGH);
@@ -192,6 +196,12 @@ export class TouchMoves {
 
   /** The View button: a quarter of the way around, without cutting through the boat. */
   nextSide() {
+    if (this.front !== null) { // the first job: a closer look and back, always from the front
+      const close = this.goal.d > 1.6;
+      this.goTo(this.front);
+      this.goal.d = close ? 1.4 : this.homeD;
+      return;
+    }
     this.goal.d = this.homeD;
     this.goTo(this.goal.u + this.outline.length / 4);
   }
@@ -261,6 +271,7 @@ export class TouchMoves {
   /** Where you look when you have not turned your head: low down at the sides, high up at the top. */
   _restPitch(y, d) {
     if (this.flat) return Math.atan2(0.1 - y, d + 0.2);
+    if (this.lookY !== null) return Math.atan2(this.lookY - y, Math.max(0.8, d + 0.2));
     const t = clamp((y - LOW) / (this.maxY - LOW), 0, 1);
     const look = THREE.MathUtils.lerp(Math.min(1, this.top * 0.45), this.top * 0.72, t);
     return Math.atan2(look - y, Math.max(0.8, d + 0.5));

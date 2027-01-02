@@ -58,11 +58,20 @@ try {
 
   // A new player gets the first tip, and an upright phone keeps every button on the screen.
   check(await page.locator('#guide').isVisible(), 'a new player sees the first tip');
+  check(await page.textContent('#job-title') === 'Harbor Life Ring', 'a new player starts on the short first job');
   await page.setViewportSize({ width: 360, height: 740 });
   const cutOff = await page.evaluate(() => [...document.querySelectorAll('#hud button')]
     .filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth); }).map(b => b.id || b.textContent.trim()));
   check(!cutOff.length, 'every button fits on an upright phone' + (cutOff.length ? ': cut off ' + cutOff : ''));
   await page.setViewportSize(VIEW);
+
+  // A player who saved a game before the short first job existed keeps it, and opens on the boat.
+  await page.evaluate(() => localStorage.setItem('hydroblast_marine_save_v2', JSON.stringify({ money: 777, ownedWashers: ['harborcraft_1800', 'hydromax_2800'], activeWasherId: 'hydromax_2800', ownedUpgrades: [], completedJobs: ['jet_ski'], totalEarned: 1977 })));
+  await page.reload();
+  await page.waitForFunction(READY);
+  check(await page.textContent('#job-title') === 'Center Console Fishing Boat', 'a returning player opens on the boat');
+  check(await page.textContent('#cash-display') === '$777' && await page.textContent('#washer-name') === 'HydroMax 2800', 'a returning player keeps their money and washer');
+  check(await page.locator('#guide').isHidden(), 'a returning player gets no tips');
 
   // Each way to move can be picked, shows its own controls, and is remembered.
   const shown = { circle: '.touch-dpad', map: '#move-map', stick: '#btn-hold-spray', arrows: '#btn-touch-mode' };

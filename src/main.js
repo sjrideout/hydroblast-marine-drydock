@@ -24,14 +24,15 @@ const LIGHTING_ORDER = [
   { id: 'night', label: '🌙 Night' }
 ];
 
-// What a new player is told on their first job, one line at a time. Each goes away once it has been done.
+// What a new player is told, one line at a time. Each goes away once it has been done.
+// The first job can be washed from one spot, so the tips about moving wait for the job after it.
 const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 const GUIDE_KEY = 'hydroblast_guide_done';
 const GUIDE = [
-  { id: 'spray', text: TOUCH ? 'Wash this boat clean. Drag on it to spray.' : 'Wash this boat clean. Hold the mouse button to spray.' },
+  { id: 'spray', text: TOUCH ? 'Drag on the dirt to wash it off.' : 'Hold the mouse button on the dirt to wash it off.' },
   { id: 'scan', text: `${TOUCH ? 'Tap' : 'Press'} Scan to light up the dirt that is left.` },
-  { id: 'view', text: `${TOUCH ? 'Tap' : 'Press'} View to move to another side.` },
-  { id: 'end', text: 'Clean every part to finish the job. Your pay buys stronger washers in the Shop.' }
+  { id: 'view', moving: true, text: `${TOUCH ? 'Tap' : 'Press'} View to move to another side.` },
+  { id: 'end', moving: true, text: 'Clean every part to finish the job. Your pay buys stronger washers in the Shop.' }
 ];
 
 // The upright phone view is so narrow that the boat would fill it, so it gets a taller angle.
@@ -92,8 +93,8 @@ class HydroBlastGame {
     this._bindInputs();
     this._initMoveModes();
 
-    this.loadJobByIndex(0).then(() => {
-      this._startGuide();
+    // Everyone else opens on the boat that follows the first job, as they always have.
+    this.loadJobByIndex(JOBS.findIndex((j) => Boolean(j.isFirstJob) === this.progress.isNew)).then(() => {
       this._animate();
     });
   }
@@ -336,6 +337,11 @@ class HydroBlastGame {
       });
     }
 
+    this.ui.compareDialog.addEventListener('close', () => {
+      if (this.payAfterCompare) this.ui.completeDialog.showModal();
+      this.payAfterCompare = false;
+    });
+
     this.ui.rangeHint.addEventListener('click', () => this._stepCloser());
     document.getElementById('guide-close').addEventListener('click', () => this._endGuide());
 
@@ -390,29 +396,29 @@ class HydroBlastGame {
     return hit && { point: hit.point, normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld) };
   }
 
-  _startGuide() {
-    let seen = this.progress.totalEarned > 0;
-    try { seen ||= Boolean(localStorage.getItem(GUIDE_KEY)); } catch (_) {}
-    if (seen) return;
-    this._showGuideStep(0);
-  }
-
-  _showGuideStep(i) {
-    this.guideStep = GUIDE[i];
-    this.ui.guideText.textContent = this.guideStep.text;
-    this.ui.guide.hidden = false;
-    if (this.guideStep.id === 'end') setTimeout(() => this._endGuide(), 7000);
+  /** Shows the tip a new player has reached, if it fits the job they are on. */
+  _showGuide() {
+    try { if (localStorage.getItem(GUIDE_KEY)) this.progress.guide = -1; } catch (_) {} // closed the tips before they were part of the save
+    const step = GUIDE[this.progress.guide];
+    const fits = step && !(step.moving && JOBS[this.currentJobIndex].isFirstJob);
+    this.ui.guide.hidden = !fits;
+    if (!fits) return;
+    this.ui.guideText.textContent = step.text;
+    if (step.id === 'end') setTimeout(() => this._endGuide(), 7000);
   }
 
   /** The player did what a tip asks for. Doing it early or twice changes nothing. */
   _guideDone(id) {
-    if (this.guideStep?.id === id) this._showGuideStep(GUIDE.indexOf(this.guideStep) + 1);
+    if (this.ui.guide.hidden || GUIDE[this.progress.guide]?.id !== id) return;
+    this.progress.guide++;
+    saveProgress(this.progress);
+    this._showGuide();
   }
 
   _endGuide() {
-    this.guideStep = null;
+    this.progress.guide = -1;
     this.ui.guide.hidden = true;
-    try { localStorage.setItem(GUIDE_KEY, '1'); } catch (_) {}
+    saveProgress(this.progress);
   }
 
   /** Walks toward the spot that was out of reach, until the water cleans it well. */
@@ -654,7 +660,7 @@ class HydroBlastGame {
     const job = JOBS[this.currentJobIndex];
     const baseDist = Math.hypot(job.cameraStart.pos[0], job.cameraStart.pos[2]) * 0.92;
     const targetY = job.cameraStart.target[1];
-    const vantages = [
+    const vantages = job.views ? [{ name: 'Hero', ...job.cameraStart }, ...job.views] : [
       { name: 'Hero',      pos: job.cameraStart.pos,                          target: job.cameraStart.target },
       { name: 'Port',      pos: [-baseDist * 0.92, targetY + 0.55, 0.3],      target: [0, targetY, 0] },
       { name: 'Stern',     pos: [0.4, targetY + 0.6, -baseDist * 0.95],       target: [0, targetY, 0] },
@@ -670,7 +676,8 @@ class HydroBlastGame {
   }
 
   /**
-   * Renders a clean hero snapshot (without lance/hose clutter) for the Before/After comparison slider
+   * Renders a clean hero snapshot (without lance/hose clutter) for the Before/After comparison slider.
+   * It is always as wide as the slider, so an upright phone does not cut off the top and bottom.
    */
   _captureHeroSnapshot() {
     const job = JOBS[this.currentJobIndex];
@@ -683,17 +690,35 @@ class HydroBlastGame {
     this.lanceRig.hoseMesh.visible = false;
     this.camera.position.set(...job.cameraStart.pos);
     this.camera.lookAt(...job.cameraStart.target);
+    const { aspect, fov } = this.camera;
+    this.camera.aspect = 16 / 9;
+    this.camera.fov = job.isFirstJob ? 42 : BASE_FOV;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(1280, 720, false);
+    this.environment.cullWithFrustum(this._frustum, true); // show every prop, so both pictures have the same ones
     this.renderer.render(this.scene, this.camera);
     const dataUrl = this.renderer.domElement.toDataURL('image/jpeg', 0.85);
+
+    this.camera.aspect = aspect;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.basePixelRatio * this.resScale);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
 
     this.camera.position.copy(savedPos);
     this.camera.quaternion.copy(savedQuat);
     this.lanceRig.root.visible = lanceWasVis;
     this.lanceRig.hoseMesh.visible = hoseWasVis;
+    this.renderer.render(this.scene, this.camera); // changing the size empties the screen
     return dataUrl;
   }
 
-  openCompare() {
+  openCompare(thenPay = false) {
+    this.payAfterCompare = thenPay;
+    // The finish comes while a finger is still spraying, and lifting it must not count as a tap outside the window.
+    this.ui.compareDialog.setAttribute('closedby', thenPay ? 'closerequest' : 'any');
+    document.getElementById('btn-compare-continue').hidden = !thenPay;
     this.isSpraying = false;
     if (document.pointerLockElement) document.exitPointerLock();
     const afterUrl = this._captureHeroSnapshot();
@@ -789,6 +814,10 @@ class HydroBlastGame {
   async loadJobByIndex(index) {
     this.currentJobIndex = index;
     const job = JOBS[index];
+    if (this.progress.isNew && !job.isFirstJob) {
+      this.progress.isNew = false;
+      saveProgress(this.progress);
+    }
     this.jobFinishedFlag = false;
     this.isSpraying = false;
     this.vantageIdx = 0;
@@ -822,7 +851,7 @@ class HydroBlastGame {
         }
       }
 
-      this.dirtSim.clearHardToReachDirt(this.jobManager.raycastTargets);
+      this.dirtSim.clearHardToReachDirt(this.jobManager.raycastTargets, job.isFirstJob ? new THREE.Vector3(...job.cameraStart.pos) : null);
 
       this.requestShadowUpdate();
       this.waterSystem.resetSlipwayWetness();
@@ -836,6 +865,7 @@ class HydroBlastGame {
       this.ui.jobSubtitle.textContent = job.subtitle;
       this._renderPartsChecklist();
       this._updateOverallHud();
+      this._showGuide();
 
       // Precompile all shaders (including hidden water jet, droplets, mist & debris) behind the veil
       await this._precompileSceneShaders();
@@ -932,6 +962,7 @@ class HydroBlastGame {
     if (this.ui.discoveryPill && this.encrustation) {
       const total = this.encrustation.surprises.length;
       const found = this.encrustation.surprisesFound;
+      this.ui.discoveryPill.hidden = total === 0;
       this.ui.discoveryPill.textContent = found >= total && total > 0 ? `✨ ${found}/${total} Relics` : `🔍 ${found}/${total} Hidden`;
       this.ui.discoveryPill.classList.toggle('all-found', total > 0 && found >= total);
     }
@@ -986,12 +1017,14 @@ class HydroBlastGame {
     this.jobFinishedFlag = true;
     this.isSpraying = false;
     this.encrustation.clearAllRemainingEncrustations();
+    this.ui.guide.hidden = true; // a tip that was not followed comes back on the next job
     const bonus = Math.round(job.payout * 0.45 * this.flowMultiplier);
     this.progress.money += bonus;
     this.progress.totalEarned += bonus;
     if (!this.progress.completedJobs.includes(job.id)) {
       this.progress.completedJobs.push(job.id);
     }
+    this.progress.isNew = false;
     saveProgress(this.progress);
     this._renderBankAndRig();
     this._updateOverallHud();
@@ -1001,10 +1034,16 @@ class HydroBlastGame {
     if (document.pointerLockElement) document.exitPointerLock();
 
     this.ui.completeTitle.textContent = `${job.title} — Spotless!`;
-    this.ui.completeDesc.textContent = `Every square inch shines. Final completion bonus (+$${bonus}) awarded! Check Before / After to see the transformation.`;
+    this.ui.completeDesc.textContent = job.isFirstJob
+      ? 'Your first job is done. Next up is a whole boat.'
+      : `Every square inch shines. Final completion bonus (+$${bonus}) awarded! Check Before / After to see the transformation.`;
     this.ui.completePayout.textContent = `+$${Math.round(job.payout * this.flowMultiplier).toLocaleString()} Total`;
+    document.getElementById('btn-complete-shop').hidden = Boolean(job.isFirstJob); // it does not pay enough to buy anything yet
     setTimeout(() => {
-      if (!this._isAnyDialogOpen()) this.ui.completeDialog.showModal();
+      if (this._isAnyDialogOpen() || !this.jobFinishedFlag) return;
+      // The first job goes straight to the picture a new player has been working toward, and the pay comes after it.
+      if (job.isFirstJob) this.openCompare(true);
+      else this.ui.completeDialog.showModal();
     }, 650);
   }
 
@@ -1278,7 +1317,7 @@ class HydroBlastGame {
         const pct = Math.min(100, Math.floor(surf.cleanProgress * 100));
         targetLabel = `${surf.label} (${pct}% clean)${distFromNozzle > maxRange ? ' — Move Closer!' : ''}`;
       } else {
-        targetLabel = 'Dry-Dock Concrete Slipway';
+        targetLabel = primaryHit.object.userData.label || 'Dry-Dock Concrete Slipway';
       }
 
       tooFar = activeSpraying && Boolean(surf) && !surf.isCompleted && distFromNozzle > maxRange;

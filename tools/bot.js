@@ -20,7 +20,7 @@ export async function setup(game) {
   game._precompileSceneShaders = async () => {};
   game.environment.prewarmHDRIs = () => {};
   game._stepDynamicResolution = () => {};
-  game.ui.completeDialog.showModal = () => {};
+  game.ui.completeDialog.showModal = game.ui.compareDialog.showModal = () => {}; // an open window stops the water
   game.showToast = () => {};
   game.debugHUD.recordFrame = () => {};
   const clock = { elapsedTime: 0, dt: 1 / 30, getDelta() { this.elapsedTime += this.dt; return this.dt; } };
@@ -96,12 +96,12 @@ function makeReader(game, samples) {
   };
 }
 
-export async function play(game, { job, washer, upgrades = [], nozzle = '25', limit = 900, stand = 2.0, wideForSoft = null, foam = false, patience = 3 }) {
+export async function play(game, { job, washer, upgrades = [], nozzle = '25', limit = 900, stand = 2.0, wideForSoft = null, foam = false, patience = 3, stay = false }) {
   const JOBS = window.__jobs;
   Object.assign(game.progress, { activeWasherId: washer, ownedWashers: [washer], ownedUpgrades: upgrades, money: 0, totalEarned: 0, completedJobs: [] });
   game.lanceRig.setWasherStyle(game.activeWasher, game.hasExtension);
   game.activeNozzleId = nozzle; game.lanceRig.setNozzleStyle(game.activeNozzle, false);
-  const ig = game.dirtSim.clearHardToReachDirt; if (ig && !game._timed) { game._timed = 1; game.dirtSim.clearHardToReachDirt = function (o) { const a = performance.now(); ig.call(this, o); this._ms = Math.round(performance.now() - a); }; }
+  const ig = game.dirtSim.clearHardToReachDirt; if (ig && !game._timed) { game._timed = 1; game.dirtSim.clearHardToReachDirt = function (...o) { const a = performance.now(); ig.apply(this, o); this._ms = Math.round(performance.now() - a); }; }
   await game.loadJobByIndex(JOBS.findIndex(j => j.id === job));
   const cam = game.camera, rig = game.cameraRig, rc = new THREE.Raycaster(); rc.firstHitOnly = true;
   const targets = game.jobManager.raycastTargets;
@@ -134,6 +134,7 @@ export async function play(game, { job, washer, upgrades = [], nozzle = '25', li
   const pickStance = () => {
     const dirty = samples.filter(m => m.dirt > DIRTY && m.skip < 3);
     if (!dirty.length) return null;
+    if (stay) return cam.position.clone(); // never walks, like a new player on the first job
     const some = dirty.length > 260 ? Array.from({ length: 260 }, () => dirty[Math.random() * dirty.length | 0]) : dirty;
     const cands = [cam.position.clone()];
     for (let i = 0; i < 46; i++) {

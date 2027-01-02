@@ -288,12 +288,15 @@
           <span class="compare-tag tag-after">AFTER</span>
         </div>
         <input type="range" id="compare-slider" class="compare-range" min="0" max="100" value="50" aria-label="Before and after split slider" />
+        <form method="dialog">
+          <button type="submit" class="hud-btn btn-primary compare-continue" id="btn-compare-continue" hidden>Collect your pay</button>
+        </form>
       </div>
     </div>
   </dialog>
 
   <!-- Job Completed Celebration Modal Dialog -->
-  <dialog id="complete-dialog" closedby="any" aria-labelledby="complete-title">
+  <dialog id="complete-dialog" closedby="closerequest" aria-labelledby="complete-title">
     <div class="modal-shell modal-complete">
       <div class="complete-badge">100% SPOTLESS</div>
       <h1 id="complete-title">Contract Complete!</h1>

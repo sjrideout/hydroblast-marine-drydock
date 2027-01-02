@@ -376,6 +376,7 @@ export class WashableSurface {
     this.dirtStyle = options.dirtStyle ?? 0;
     this.dripDirY = options.dripDirY ?? 1.0;
     this.rewardShare = options.rewardShare ?? 1.0;
+    this.doneAt = options.doneAt ?? 0.94;
 
     const rtOpts = {
       minFilter: THREE.LinearFilter,
@@ -743,8 +744,8 @@ export class DirtSimulation {
     const pct = THREE.MathUtils.clamp(1.0 - curSum / s.initialDirtSum, 0, 1);
     s.cleanProgress = Math.max(s.cleanProgress, pct);
 
-    // Auto-snap at 94% so players get the iconic super-satisfying completion DING!
-    if (s.cleanProgress >= 0.94) {
+    // Auto-snap at 94% (sooner on the first job) so players get the iconic super-satisfying completion DING!
+    if (s.cleanProgress >= s.doneAt) {
       this._snapCleanSurface(s);
       s.cleanProgress = 1.0;
       s.isCompleted = true;
@@ -781,14 +782,23 @@ export class DirtSimulation {
    * Dirt that no player could ever reach (inside the cabin, under the seats) starts clean and is left out of the
    * percentage. Without this some jobs stop short of the finish line with nothing left to wash. Most of the nooks that
    * can only be hit from a narrow angle start clean too, and the rest stay dirty for players who like hunting for them.
-   * Call it right after a job loads.
+   * Call it right after a job loads. With an eye position, only what can be washed from that spot stays dirty.
    */
-  clearHardToReachDirt(obstacles) {
+  clearHardToReachDirt(obstacles, eye = null) {
     const N = this.sampleSize;
     const ray = new THREE.Raycaster();
     ray.firstHitOnly = true;
     // 0 = no angle reaches this spot, 1 = it is wide open from every side.
     const openness = (p, n) => {
+      if (eye) {
+        _reachDir.copy(eye).sub(p);
+        const dist = _reachDir.length();
+        const facing = _reachDir.divideScalar(dist).dot(n);
+        if (facing < 0.28) return 0;
+        ray.set(_tmpVec.copy(p).addScaledVector(_reachDir, 0.05), _reachDir);
+        ray.far = dist;
+        return ray.intersectObjects(obstacles, false).length === 0 ? facing : 0;
+      }
       let open = 0;
       let all = 0;
       for (const [side, lift] of REACH_DIRECTIONS) {
@@ -847,7 +857,7 @@ export class DirtSimulation {
             point.copy(P[0]).multiplyScalar(1 - b - c).addScaledVector(P[1], b).addScaledVector(P[2], c);
             const o = openness(point, normal);
             open[y * N + x] = o;
-            keep[y * N + x] = o > 0.05 && isDirtyPocket(point) ? 1 : THREE.MathUtils.smoothstep(o, 0.1, 0.35);
+            keep[y * N + x] = !eye && o > 0.05 && isDirtyPocket(point) ? 1 : THREE.MathUtils.smoothstep(o, 0.1, 0.35);
             if (o > 0) {
               cells[y * N + x] = 1;
               counted++;

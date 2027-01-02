@@ -413,6 +413,9 @@ export class EncrustationSystem {
         const nrm = tmpNorm.clone().applyMatrix3(normalMatrix).normalize();
         if (nrm.lengthSq() < 0.01) nrm.set(0, 1, 0);
 
+        // The first job is washed from one spot, so nothing grows where that spot cannot reach.
+        if (job.isFirstJob && nrm.dot(_eye.fromArray(job.cameraStart.pos).sub(pt).normalize()) < 0.4) continue;
+
         const sample = { pos: pt, normal: nrm, surface: surf, mesh, dirtStyle: surf.dirtStyle ?? job.dirtStyle };
         allSamples.push(sample);
 
@@ -426,7 +429,7 @@ export class EncrustationSystem {
     // 1. Biological 3D Acorn Barnacle Colonies (ONLY on marine hulls, buoys, submarines!)
     const barnacleItems = [];
     if (marineSamples.length > 8) {
-      const targetBarnacles = Math.min(260, Math.max(95, Math.floor(marineSamples.length * 0.28)));
+      const targetBarnacles = Math.min(260, Math.max(job.isFirstJob ? 14 : 95, Math.floor(marineSamples.length * (job.isFirstJob ? 0 : 0.28))));
       // Pick 12-16 biological colony centers along the waterline & lower hull
       const colonyCount = Math.min(15, Math.max(6, Math.floor(targetBarnacles / 16)));
       const colonies = [];
@@ -500,7 +503,7 @@ export class EncrustationSystem {
       job.category === 'cars' ? 'vehicle'
       : (job.category === 'boats' ? 'marine' : 'architectural');
     const catalog = SURPRISE_CATALOG[catKey];
-    const surpriseCount = Math.min(3, Math.max(2, allSamples.length > 40 ? 3 : 2));
+    const surpriseCount = job.isFirstJob ? 0 : Math.min(3, Math.max(2, allSamples.length > 40 ? 3 : 2));
     const chosenSurprises = [];
 
     // Prefer visible exterior spots facing somewhat outward/upward, spaced nicely apart
@@ -587,7 +590,7 @@ export class EncrustationSystem {
     }
 
     // 3. Regular Clinging 3D Mud / Kelp / Moss Clumps scattered across dirty surfaces
-    const targetClumps = Math.min(165, Math.max(70, Math.floor(allSamples.length * 0.14)));
+    const targetClumps = job.isFirstJob ? 16 : Math.min(165, Math.max(70, Math.floor(allSamples.length * 0.14)));
     for (let i = 0; i < targetClumps && allSamples.length > 0; i++) {
       const s = allSamples[Math.floor(Math.random() * allSamples.length)];
       // On boats, bias heavy clumps toward waterline & lower hull/deck; on vehicles toward lower mud panels
@@ -601,7 +604,7 @@ export class EncrustationSystem {
         pos: s.pos.clone().addScaledVector(s.normal, -0.004),
         normal: s.normal.clone(),
         quat: cQuat,
-        baseScale: 0.72 + Math.random() * 0.92,
+        baseScale: (0.72 + Math.random() * 0.92) * (job.isFirstJob ? 0.55 : 1),
         color: colorForStyle(s.dirtStyle),
         hp: (0.38 + Math.random() * 0.45) * Math.max(0.75, (job.hardness || 1.0) * 0.85),
         maxHp: (0.38 + Math.random() * 0.45) * Math.max(0.75, (job.hardness || 1.0) * 0.85),
@@ -980,6 +983,7 @@ const _dummy = new THREE.Object3D();
 const _zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
 const _upVec = new THREE.Vector3(0, 1, 0);
 const _vA = new THREE.Vector3();
+const _eye = new THREE.Vector3();
 const _vB = new THREE.Vector3();
 const _vC = new THREE.Vector3();
 const _edge1 = new THREE.Vector3();
