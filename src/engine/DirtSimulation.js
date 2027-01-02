@@ -29,15 +29,18 @@ uniform sampler2D uPrevMask;
 uniform vec2 uTexelSize;
 uniform float uDt;
 uniform float uDripDirY; // +1 or -1 in UV space corresponding to upward world direction
+uniform sampler2D uGutter;
 varying vec2 vUv;
 
 void main() {
-  vec4 cur = texture2D(uPrevMask, vUv);
+  // Texels just outside a part copy the nearest one on it, so dirt reaches right up to every edge and seam.
+  vec2 uv = vUv + (floor(texture2D(uGutter, vUv).rg * 255.0 + 0.5) - 128.0) * uTexelSize;
+  vec4 cur = texture2D(uPrevMask, uv);
 
   // Sample slightly "above" in UV space to pull water film & soap downward by gravity
-  vec2 aboveUv = clamp(vUv + vec2(0.0, uDripDirY * uTexelSize.y * 1.45), 0.001, 0.999);
-  vec2 aboveL  = clamp(vUv + vec2(-uTexelSize.x * 0.7, uDripDirY * uTexelSize.y * 1.25), 0.001, 0.999);
-  vec2 aboveR  = clamp(vUv + vec2( uTexelSize.x * 0.7, uDripDirY * uTexelSize.y * 1.25), 0.001, 0.999);
+  vec2 aboveUv = clamp(uv + vec2(0.0, uDripDirY * uTexelSize.y * 1.45), 0.001, 0.999);
+  vec2 aboveL  = clamp(uv + vec2(-uTexelSize.x * 0.7, uDripDirY * uTexelSize.y * 1.25), 0.001, 0.999);
+  vec2 aboveR  = clamp(uv + vec2( uTexelSize.x * 0.7, uDripDirY * uTexelSize.y * 1.25), 0.001, 0.999);
 
   vec4 upC = texture2D(uPrevMask, aboveUv);
   vec4 upL = texture2D(uPrevMask, aboveL);
@@ -325,6 +328,43 @@ void main() {
 }
 `;
 
+// Marks the texels a part covers
+const COVER_VERT = /* glsl */ `
+void main() {
+  gl_Position = vec4(uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+const COVER_FRAG = /* glsl */ `
+void main() {
+  gl_FragColor = vec4(1.0);
+}
+`;
+
+// For texels up to two steps outside a part: how far away the nearest covered texel is, stored as step + 128
+const GUTTER_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D uCover;
+uniform vec2 uTexelSize;
+varying vec2 vUv;
+void main() {
+  vec2 best = vec2(0.0);
+  if (texture2D(uCover, vUv).r < 0.5) {
+    float bestDist = 99.0;
+    for (int y = -2; y <= 2; y++) {
+      for (int x = -2; x <= 2; x++) {
+        vec2 o = vec2(float(x), float(y));
+        float d = dot(o, o);
+        if (d < bestDist && texture2D(uCover, vUv + o * uTexelSize).r > 0.5) {
+          bestDist = d;
+          best = o;
+        }
+      }
+    }
+  }
+  gl_FragColor = vec4((best + 128.0) / 255.0, 0.0, 1.0);
+}
+`;
+
 // Snap-clean pass when a component hits 94% clean so no last speck remains
 const CLEAR_DIRT_FRAG = /* glsl */ `
 precision highp float;
@@ -345,6 +385,35 @@ varying vec2 vUv;
 void main() {
   vec4 cur = texture2D(uPrevMask, vUv);
   float keep = texture2D(uKeep, vUv).r;
+  gl_FragColor = vec4(cur.rg * keep, cur.ba);
+}
+`;
+
+// The same for models that carry their own answer at every corner (see tools/boat/build.py)
+const THIN_BY_REACH_VERT = /* glsl */ `
+uniform mat4 uModelMatrix;
+attribute vec4 color;
+varying vec3 vWorldPos;
+varying vec2 vUv;
+varying float vReach;
+void main() {
+  vUv = uv;
+  vReach = color.r;
+  vWorldPos = (uModelMatrix * vec4(position, 1.0)).xyz;
+  gl_Position = vec4(uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+const THIN_BY_REACH_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D uPrevMask;
+varying vec3 vWorldPos;
+varying vec2 vUv;
+varying float vReach;
+void main() {
+  vec4 cur = texture2D(uPrevMask, vUv);
+  // About one nook in three keeps its dirt, like isDirtyPocket below
+  float pocket = fract(sin(dot(floor(vWorldPos / 0.8), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+  float keep = vReach > 0.05 && pocket < 0.35 ? 1.0 : smoothstep(0.1, 0.35, vReach);
   gl_FragColor = vec4(cur.rg * keep, cur.ba);
 }
 `;
@@ -392,6 +461,12 @@ export class WashableSurface {
     this.rtB = new THREE.WebGLRenderTarget(this.resolution, this.resolution, rtOpts);
     this.readRT = this.rtA;
     this.writeRT = this.rtB;
+    this.gutterRT = new THREE.WebGLRenderTarget(this.resolution, this.resolution, {
+      ...rtOpts,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      format: THREE.RGFormat
+    });
 
     this.cleanProgress = 0; // 0..1
     this.initialDirtSum = 1;
@@ -421,6 +496,7 @@ export class WashableSurface {
   dispose() {
     this.rtA.dispose();
     this.rtB.dispose();
+    this.gutterRT.dispose();
   }
 }
 
@@ -456,10 +532,27 @@ export class DirtSimulation {
       fragmentShader: DRIP_EVAP_FRAG,
       uniforms: {
         uPrevMask: { value: null },
+        uGutter: { value: null },
         uTexelSize: { value: new THREE.Vector2(1 / 512, 1 / 512) },
         uDt: { value: 0.016 },
         uDripDirY: { value: 1.0 }
       },
+      depthTest: false,
+      depthWrite: false
+    });
+
+    this.coverMat = new THREE.ShaderMaterial({
+      vertexShader: COVER_VERT,
+      fragmentShader: COVER_FRAG,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false
+    });
+
+    this.gutterMat = new THREE.ShaderMaterial({
+      vertexShader: COPY_VERT,
+      fragmentShader: GUTTER_FRAG,
+      uniforms: { uCover: { value: null }, uTexelSize: { value: new THREE.Vector2() } },
       depthTest: false,
       depthWrite: false
     });
@@ -525,6 +618,15 @@ export class DirtSimulation {
       depthWrite: false
     });
 
+    this.thinByReachMat = new THREE.ShaderMaterial({
+      vertexShader: THIN_BY_REACH_VERT,
+      fragmentShader: THIN_BY_REACH_FRAG,
+      uniforms: { uPrevMask: { value: null }, uModelMatrix: { value: new THREE.Matrix4() } },
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false
+    });
+
     this.downsampleMat = new THREE.ShaderMaterial({
       vertexShader: COPY_VERT,
       fragmentShader: DOWNSAMPLE_FRAG,
@@ -556,12 +658,24 @@ export class DirtSimulation {
     this.initMat.uniforms.uCrustBase.value = surface.crustBase;
     this.initMat.uniforms.uDirtStyle.value = surface.dirtStyle;
 
+    // Work out which texels lie just outside the part's edges
+    surface.uvMesh.material = this.coverMat;
+    this.renderer.setRenderTarget(surface.writeRT);
+    this.renderer.clear();
+    this.renderer.render(surface.uvScene, surface.uvCamera);
+    this.gutterMat.uniforms.uCover.value = surface.writeRT.texture;
+    this.gutterMat.uniforms.uTexelSize.value.setScalar(1 / surface.resolution);
+    this.quadMesh.material = this.gutterMat;
+    this.renderer.setRenderTarget(surface.gutterRT);
+    this.renderer.render(this.quadScene, this.orthoCam);
+
     surface.uvMesh.material = this.initMat;
 
     // Render initial world-space dirt onto readRT
     this.renderer.setRenderTarget(surface.readRT);
     this.renderer.clear();
     this.renderer.render(surface.uvScene, surface.uvCamera);
+    this._drip(surface, 0);
 
     // Measure initial baseline dirt sum across populated UV islands
     surface.initialDirtSum = Math.max(0.01, this._measureRawDirtSum(surface));
@@ -633,15 +747,8 @@ export class DirtSimulation {
       }
 
       // 1. Copy previous mask into writeRT (with drip/evap)
-      this.dripMat.uniforms.uPrevMask.value = s.readRT.texture;
-      this.dripMat.uniforms.uTexelSize.value.set(1 / s.resolution, 1 / s.resolution);
-      this.dripMat.uniforms.uDt.value = dt;
-      this.dripMat.uniforms.uDripDirY.value = s.dripDirY;
-      this.quadMesh.material = this.dripMat;
-
       this.renderer.autoClear = false;
-      this.renderer.setRenderTarget(s.writeRT);
-      this.renderer.render(this.quadScene, this.orthoCam);
+      this._dripInto(s, dt);
 
       // 2. Stamp UV-projected brush directly over writeRT reading from readRT
       s.mesh.updateWorldMatrix(true, false);
@@ -692,16 +799,7 @@ export class DirtSimulation {
         }
       }
 
-      this.dripMat.uniforms.uPrevMask.value = s.readRT.texture;
-      this.dripMat.uniforms.uTexelSize.value.set(1 / s.resolution, 1 / s.resolution);
-      this.dripMat.uniforms.uDt.value = dripDt;
-      this.dripMat.uniforms.uDripDirY.value = s.dripDirY;
-      this.quadMesh.material = this.dripMat;
-
-      this.renderer.setRenderTarget(s.writeRT);
-      this.renderer.render(this.quadScene, this.orthoCam);
-      s.swap();
-      if (s.onMaskSwapped) s.onMaskSwapped(s.readRT.texture);
+      this._drip(s, dripDt);
     }
 
     // Dirty-flagged round-robin cleanliness readback (at most 1 dirty surface every 220ms; zero cost when idle!)
@@ -722,6 +820,25 @@ export class DirtSimulation {
 
     this.renderer.setRenderTarget(prevTarget);
     this.renderer.autoClear = prevAutoClear;
+  }
+
+  // Copies the mask into writeRT while water runs down, dries, and fills in around the edges of each part
+  _dripInto(s, dt) {
+    const u = this.dripMat.uniforms;
+    u.uPrevMask.value = s.readRT.texture;
+    u.uGutter.value = s.gutterRT.texture;
+    u.uTexelSize.value.setScalar(1 / s.resolution);
+    u.uDt.value = dt;
+    u.uDripDirY.value = s.dripDirY;
+    this.quadMesh.material = this.dripMat;
+    this.renderer.setRenderTarget(s.writeRT);
+    this.renderer.render(this.quadScene, this.orthoCam);
+  }
+
+  _drip(s, dt) {
+    this._dripInto(s, dt);
+    s.swap();
+    if (s.onMaskSwapped) s.onMaskSwapped(s.readRT.texture);
   }
 
   flushPendingMeasurements(onSurfaceCompleted) {
@@ -867,7 +984,8 @@ export class DirtSimulation {
       }
       // Parts made of slivers too small to sample keep the plain measurement.
       s.countedCells = counted >= 12 ? cells : null;
-      if (s.countedCells) this._thinDirt(s, keep);
+      if (s.mesh.geometry.attributes.color) this._thinDirtByReach(s);
+      else if (s.countedCells) this._thinDirt(s, keep);
       s.initialDirtSum = Math.max(0.01, this._measureRawDirtSum(s));
     }
     this.renderer.setRenderTarget(prevTarget);
@@ -899,6 +1017,16 @@ export class DirtSimulation {
     if (s.onMaskSwapped) s.onMaskSwapped(s.readRT.texture);
   }
 
+  _thinDirtByReach(s) {
+    this.thinByReachMat.uniforms.uPrevMask.value = s.readRT.texture;
+    this.thinByReachMat.uniforms.uModelMatrix.value.copy(s.mesh.matrixWorld);
+    s.uvMesh.material = this.thinByReachMat;
+    this.renderer.setRenderTarget(s.writeRT);
+    this.renderer.render(s.uvScene, s.uvCamera);
+    s.swap();
+    this._drip(s, 0); // fills in around the edges
+  }
+
   getOverallProgress() {
     if (this.surfaces.length === 0) return 0;
     let weighted = 0;
@@ -924,6 +1052,8 @@ export class DirtSimulation {
     this.quadGeo.dispose();
     this.dripMat.dispose();
     this.initMat.dispose();
+    this.coverMat.dispose();
+    this.gutterMat.dispose();
     this.brushMat.dispose();
     this.clearDirtMat.dispose();
     this.downsampleMat.dispose();

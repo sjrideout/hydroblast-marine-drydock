@@ -62,7 +62,7 @@ export class JobManager {
     // Load primary CC0 hero model (and optionally the CC0 boat trailer in parallel!)
     const promises = [this._loadGLTF(job.modelUrl)];
     if (job.useTrailer) {
-      promises.push(this._loadGLTF('./assets/models/props/boat_trailer.glb'));
+      promises.push(this._loadGLTF(job.trailerUrl || './assets/models/props/boat_trailer.glb'));
     }
 
     const [heroGltf, trailerGltf] = await Promise.all(promises);
@@ -71,22 +71,7 @@ export class JobManager {
 
     if (job.useTrailer && trailerGltf) {
       const trailer = trailerGltf.scene;
-      const tBox = new THREE.Box3().setFromObject(trailer);
-      const tSize = new THREE.Vector3();
-      tBox.getSize(tSize);
-      const longestT = Math.max(tSize.x, tSize.z, 0.001);
-      const tScale = (job.trailerScaleLength || 6.4) / longestT;
-      trailer.scale.setScalar(tScale);
-
-      // Align trailer long axis along Z
-      if (tSize.x > tSize.z) {
-        trailer.rotation.y = Math.PI / 2;
-      }
-
-      const scaledTBox = new THREE.Box3().setFromObject(trailer);
-      const tCenter = new THREE.Vector3();
-      scaledTBox.getCenter(tCenter);
-      trailer.position.set(-tCenter.x, -scaledTBox.min.y, -tCenter.z);
+      if (!job.trailerUrl) this._fitTrailer(trailer, job);
       root.add(trailer);
       root.updateMatrixWorld(true);
 
@@ -152,30 +137,9 @@ export class JobManager {
       yBaseOffset = job.rackY;
     }
 
-    // Normalize & place the CC0 hero vessel cleanly onto trailer / cradle
     const model = heroGltf.scene;
-    const rawBox = new THREE.Box3().setFromObject(model);
-    const rawSize = new THREE.Vector3();
-    rawBox.getSize(rawSize);
-
-    let scale = 1;
-    if (job.targetLength) {
-      const longestHoriz = Math.max(rawSize.x, rawSize.z, 0.001);
-      scale = job.targetLength / longestHoriz;
-      // Align boat long axis along Z so it matches the boat trailer cleanly
-      if (rawSize.x > rawSize.z) {
-        model.rotation.y = Math.PI / 2;
-      }
-    } else if (job.targetHeight) {
-      scale = job.targetHeight / Math.max(rawSize.y, 0.001);
-    }
-
-    model.scale.setScalar(scale);
-    const scaledBox = new THREE.Box3().setFromObject(model);
-    const center = new THREE.Vector3();
-    scaledBox.getCenter(center);
-    model.position.set(-center.x, yBaseOffset - scaledBox.min.y, -center.z);
-
+    // A boat with its own trailer was modelled together with it, already in place on the dock.
+    if (!job.trailerUrl) this._fitHero(model, job, yBaseOffset);
     root.add(model);
     root.updateMatrixWorld(true);
 
@@ -207,6 +171,51 @@ export class JobManager {
     return { root, raycastTargets, dripBounds };
   }
 
+  // Scales the shared trailer to the boat and lines it up with it
+  _fitTrailer(trailer, job) {
+    const tBox = new THREE.Box3().setFromObject(trailer);
+    const tSize = new THREE.Vector3();
+    tBox.getSize(tSize);
+    const longestT = Math.max(tSize.x, tSize.z, 0.001);
+    const tScale = (job.trailerScaleLength || 6.4) / longestT;
+    trailer.scale.setScalar(tScale);
+
+    // Align trailer long axis along Z
+    if (tSize.x > tSize.z) {
+      trailer.rotation.y = Math.PI / 2;
+    }
+
+    const scaledTBox = new THREE.Box3().setFromObject(trailer);
+    const tCenter = new THREE.Vector3();
+    scaledTBox.getCenter(tCenter);
+    trailer.position.set(-tCenter.x, -scaledTBox.min.y, -tCenter.z);
+  }
+
+  // Scales a model to its job's size and seats it on the trailer or cradle
+  _fitHero(model, job, yBaseOffset) {
+    const rawBox = new THREE.Box3().setFromObject(model);
+    const rawSize = new THREE.Vector3();
+    rawBox.getSize(rawSize);
+
+    let scale = 1;
+    if (job.targetLength) {
+      const longestHoriz = Math.max(rawSize.x, rawSize.z, 0.001);
+      scale = job.targetLength / longestHoriz;
+      // Align boat long axis along Z so it matches the boat trailer cleanly
+      if (rawSize.x > rawSize.z) {
+        model.rotation.y = Math.PI / 2;
+      }
+    } else if (job.targetHeight) {
+      scale = job.targetHeight / Math.max(rawSize.y, 0.001);
+    }
+
+    model.scale.setScalar(scale);
+    const scaledBox = new THREE.Box3().setFromObject(model);
+    const center = new THREE.Vector3();
+    scaledBox.getCenter(center);
+    model.position.set(-center.x, yBaseOffset - scaledBox.min.y, -center.z);
+  }
+
   _wrapModelMeshes(modelRoot, job, raycastTargets, opts) {
     const meshes = [];
     modelRoot.traverse((child) => {
@@ -227,6 +236,7 @@ export class JobManager {
         label = cleaned;
       }
 
+      if (oldMat?.map) oldMat.map.anisotropy = 4; // keeps paint sharp when you look along the hull
       const baseOpts = {
         color: oldMat?.color ? oldMat.color.clone() : new THREE.Color(0xffffff),
         map: oldMat?.map || null,

@@ -31,9 +31,11 @@ A new player starts on the life ring, which can be washed from one spot, and goe
 
 ## CC0 Assets
 
-All 3D models, HDRI sky lighting, and concrete PBR textures are public-domain **CC0 1.0**:
+Apart from the first boat, all 3D models, HDRI sky lighting, and concrete PBR textures are public-domain **CC0 1.0**:
 - Coastal Pier HDRI (`bell_park_pier`), Concrete PBR (`anti_slip_concrete`), Ocean Buoy, Naval Cannon, and Lifebuoy via [Poly Haven](https://polyhaven.com/)
-- Center Console Fishing Boat, Classic Wooden Runabout, Fishing Trawler, Sport Fishing Yacht, Boat Trailer, and Harbor Mooring Bollard via [Mint.gg CC0 3D Library](https://github.com/mintdotgg/free-3d-models)
+- Classic Wooden Runabout, Fishing Trawler, Sport Fishing Yacht, Boat Trailer, and Harbor Mooring Bollard via [Mint.gg CC0 3D Library](https://github.com/mintdotgg/free-3d-models)
+
+The first boat ("Reel Clean") and its trailer were made for this game. Their shape and paint come from the scripts in `tools/boat`. To build them again you need [Blender](https://www.blender.org/) 5: `tools/boat/build.sh <scratch folder>`.
 
 ## Local Development
 

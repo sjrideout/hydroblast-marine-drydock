@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * 3D Surface Encrustation, Peeling Clumps & Hidden Surprises System
@@ -132,7 +133,12 @@ function createBarnacleClusterGeometry() {
  * Sculpted irregular organic clod/clump geometry for clinging kelp, caked mud, & moss cushions
  */
 function createOrganicClumpGeometry() {
-  const base = new THREE.IcosahedronGeometry(0.048, 1);
+  // Shared corners give it soft shading, so it reads as a clod of mud and not as a cut stone.
+  const facets = new THREE.IcosahedronGeometry(0.048, 1);
+  facets.deleteAttribute('normal');
+  facets.deleteAttribute('uv');
+  const base = mergeVertices(facets);
+  facets.dispose();
   const pos = base.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
@@ -302,6 +308,55 @@ export class EncrustationSystem {
       roughness: 0.90,
       metalness: 0.02
     });
+
+    // Grit, darker hollows and a rough skin, so a clod looks like mud up close
+    this.clumpMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vClod;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vClod = position * 62.0;
+          #ifdef USE_INSTANCING
+            vClod = vClod * length(instanceMatrix[0].xyz) + instanceMatrix[3].xyz * 9.0;
+          #endif`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vClod;
+          float clodHash(vec3 p) {
+            p = fract(p * 0.1031);
+            p += dot(p, p.yzx + 33.33);
+            return fract((p.x + p.y) * p.z);
+          }
+          float clodNoise(vec3 x) {
+            vec3 i = floor(x);
+            vec3 f = fract(x);
+            f = f * f * (3.0 - 2.0 * f);
+            vec2 e = vec2(0.0, 1.0);
+            return mix(
+              mix(mix(clodHash(i), clodHash(i + e.yxx), f.x), mix(clodHash(i + e.xyx), clodHash(i + e.yyx), f.x), f.y),
+              mix(mix(clodHash(i + e.xxy), clodHash(i + e.yxy), f.x), mix(clodHash(i + e.xyy), clodHash(i + e.yyy), f.x), f.y),
+              f.z
+            );
+          }`
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float clod = clodNoise(vClod * 1.3) * 0.6 + clodNoise(vClod * 3.1) * 0.4;
+          diffuseColor.rgb *= 0.42 + 1.15 * clod;`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          // Lumps lean the surface directly, so the grit stays smooth up close
+          vec3 clodLean = vec3(clodNoise(vClod * 1.7 + 11.0), clodNoise(vClod * 1.7 + 37.0), clodNoise(vClod * 1.7 + 71.0)) - 0.5;
+          normal = normalize(normal + clodLean * 1.3);`
+        );
+    };
 
     // Shared tumbling physics debris pool (both popped barnacles & torn mud/kelp/moss clods!)
     this.maxDebris = 180;
@@ -604,7 +659,8 @@ export class EncrustationSystem {
         pos: s.pos.clone().addScaledVector(s.normal, -0.004),
         normal: s.normal.clone(),
         quat: cQuat,
-        baseScale: (0.72 + Math.random() * 0.92) * (job.isFirstJob ? 0.55 : 1),
+        // Trailer beams and the first job's life ring are thin, so the mud on them comes in smaller lumps
+        baseScale: (0.72 + Math.random() * 0.92) * (job.isFirstJob ? 0.55 : s.dirtStyle !== job.dirtStyle ? 0.6 : 1),
         color: colorForStyle(s.dirtStyle),
         hp: (0.38 + Math.random() * 0.45) * Math.max(0.75, (job.hardness || 1.0) * 0.85),
         maxHp: (0.38 + Math.random() * 0.45) * Math.max(0.75, (job.hardness || 1.0) * 0.85),
