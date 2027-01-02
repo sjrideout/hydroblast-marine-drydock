@@ -78,7 +78,7 @@ export class JobManager {
       // Make the boat trailer washable with realistic ramp mud & road dust ONLY (zero barnacles/algae!)
       this._wrapModelMeshes(trailer, job, raycastTargets, {
         idPrefix: `${job.id}_trailer`,
-        defaultLabel: 'Galvanized Boat Trailer',
+        defaultLabel: job.trailerLabel || 'Galvanized Boat Trailer',
         materialType: 'metal',
         dirtStyle: 4,
         porosity: 0.42,
