@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuilds a boat and its trailer. Needs Blender, and npm install. Usage: tools/boat/build.sh <scratch folder> <boat: bay_boat, powerboat> [boat|trailer]
+# Rebuilds a boat and its trailer. Needs Blender, and npm install. Usage: tools/boat/build.sh <scratch folder> <boat: bay_boat, powerboat, runabout> [boat|trailer]
 set -e
 cd "$(dirname "$0")/../.."; T=$1; B=$2; M=public/assets/models
 for w in ${3:-boat trailer}; do
