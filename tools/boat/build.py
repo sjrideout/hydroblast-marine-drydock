@@ -174,6 +174,21 @@ def propeller(x, l, h, R=.17, n=5, hub=.05):
             G = [[P(x + r * sin(2*pi*k/n + a / r * .9), l - .057 + b * .75 + o, h + r * cos(2*pi*k/n + a / r * .9)) for a, b, r in rw] for rw in rows]
             grid(G, 'steel', out=lambda q, o=o: Vector((0, -o, 0)), sharp=60)
 
+def subdivide(ring, step):
+    out = []
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        d = math.hypot(b[0] - a[0], b[1] - a[1]); n = max(1, int(d / step))
+        out += [(lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)) for k in range(n)]
+    return out
+
+def deck_cleat(s, l, edge, deck):
+    """edge(l) is how far out the deck goes."""
+    x = edge(l) * .87; c = Vector((x, l, deck(x, l))); e2 = edge(l + .05) * .87; d = Vector((e2 - x, .05, 0)).normalized(); q = lambda a, z: P(s*(c.x + d.x * a), c.y + d.y * a, c.z + z)
+    for a in (-.03, .03): tube([q(a, -.005), q(a * .9, .033)], [.012, .009], 'steel', 8, caps=False)
+    tube([q(a, z) for a, z in ((-.085, .044), (-.07, .040), (-.03, .035), (.03, .035), (.07, .040), (.085, .044))], [.004, .009, .010, .010, .009, .004], 'steel', 8)
+
+def gauge(x, l, h, r): lathe([(r, -.02), (r + .004, .008), (r - .006, .012)], (x, l, h), (0, -1, .04), 'steel', 20); disc([P(x + (r - .005) * cos(pi * k / 10), l - .007, h + (r - .005) * sin(pi * k / 10)) for k in range(20)], P(0, -1, 0), 'dial', 1.4)
+
 def under_hull(under, keel, chine, aft, fwd):
     """How high the hull's bottom is over a spot, for the trailer to hold it up."""
     def f(x, l): v = clamp((l - aft) / (fwd - aft)); cx, _, ch = chine(v); return under(v, clamp(abs(x) / max(cx, 1e-6)))[2] - .006

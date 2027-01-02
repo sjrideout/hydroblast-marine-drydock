@@ -45,7 +45,7 @@ def boat():
         # thru-hull fittings, trim tabs, a handle on the deck
         for l in (-2.85, -2.74, -2.63): v = vat(l); x, _, h = topside(v, .30); lathe([(0, -.004), (.014, -.004), (.018, .010), (.030, .006), (.032, -.01)], (s*x, l, h), (s, 0, .1), 'steel', 14)
         box((s*.72, AFT - .13, .965), (.34, .26, .012), 'steel', .004, 1, rot=Matrix.Rotation(s*-.33, 3, 'Y')); tube([P(s*.72, AFT - .17, .99), P(s*.72, AFT, 1.22)], .016, 'black', 8)
-        for l in (-1.75, 1.55, 2.75): cleat2(s, l)
+        for l in (-1.75, 1.55, 2.75): deck_cleat(s, l, lambda l: sheer(vat(l))[0], deck)
         # exhausts
         for x in (.60, .78): lathe([(.040, -.02), (.048, 0), (.048, .13), (.040, .13), (.038, .02), (0, .02)], (s*x, AFT, 1.40), (0, -1, 0), 'steel', 18)
         drive(s*.34)
@@ -106,20 +106,6 @@ def boat():
     lathe([(0, .035), (.028, .026), (.036, 0)], (0, BOW - .16, deck(0, BOW - .16)), (0, 0, 1), 'steel', 14)
     grid([[P(x, l, deck(x, l) + .002 + .022 * min(1, (.24 - abs(x)) / .02, (l - 1.72) / .02, (2.22 - l) / .02)) for x in (-.24, -.22, 0, .22, .24)] for l in (1.72, 1.74, 1.97, 2.20, 2.22)], 'glass', dens=1.1, out=up, sharp=30)
     e, el, eh = topside(1, .25); tube([P(0, el + .035 * sin(t) - .01, eh - .03 * cos(t)) for t in [pi * k / 8 for k in range(9)]], .009, 'steel', 7)
-
-def subdivide(ring, step):
-    out = []
-    for a, b in zip(ring, ring[1:] + ring[:1]):
-        d = math.hypot(b[0] - a[0], b[1] - a[1]); n = max(1, int(d / step))
-        out += [(lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)) for k in range(n)]
-    return out
-
-def cleat2(s, l):
-    e = sheer(vat(l))[0]; x = e * .87; c = Vector((x, l, deck(x, l))); e2 = sheer(vat(l + .05))[0] * .87; d = Vector((e2 - x, .05, 0)).normalized(); q = lambda a, z: P(s*(c.x + d.x * a), c.y + d.y * a, c.z + z)
-    for a in (-.03, .03): tube([q(a, -.005), q(a * .9, .033)], [.012, .009], 'steel', 8, caps=False)
-    tube([q(a, z) for a, z in ((-.085, .044), (-.07, .040), (-.03, .035), (.03, .035), (.07, .040), (.085, .044))], [.004, .009, .010, .010, .009, .004], 'steel', 8)
-
-def gauge(x, l, h, r): lathe([(r, -.02), (r + .004, .008), (r - .006, .012)], (x, l, h), (0, -1, .04), 'steel', 20); lathe([(r - .005, .007), (0, .007)], (x, l, h), (0, -1, .04), 'dial', 20, 1.4)
 
 def seat(x, l, w):
     tilt = Matrix.Rotation(-.16, 3, 'X')

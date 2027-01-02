@@ -33,9 +33,9 @@ A new player starts on the life ring, which can be washed from one spot, and goe
 
 Apart from the boats made for this game, all 3D models, HDRI sky lighting, and concrete PBR textures are public-domain **CC0 1.0**:
 - Coastal Pier HDRI (`bell_park_pier`), Concrete PBR (`anti_slip_concrete`), Ocean Buoy, Naval Cannon, and Lifebuoy via [Poly Haven](https://polyhaven.com/)
-- Classic Wooden Runabout, Fishing Trawler, Sport Fishing Yacht, Boat Trailer, and Harbor Mooring Bollard via [Mint.gg CC0 3D Library](https://github.com/mintdotgg/free-3d-models)
+- Fishing Trawler, Sport Fishing Yacht, Boat Trailer, and Harbor Mooring Bollard via [Mint.gg CC0 3D Library](https://github.com/mintdotgg/free-3d-models)
 
-The fishing boat ("Reel Clean"), the racing powerboat ("Yellow Jacket") and their trailers were made for this game. Their shape and paint come from the scripts in `tools/boat`, where each boat has one file for its shape and one for its colors. To build one again you need [Blender](https://www.blender.org/) 5: `tools/boat/build.sh <scratch folder> powerboat`.
+The fishing boat ("Reel Clean"), the racing powerboat ("Yellow Jacket"), the mahogany runabout ("Old Flame") and their trailers were made for this game. Their shape and paint come from the scripts in `tools/boat`, where each boat has one file for its shape and one for its colors. To build one again you need [Blender](https://www.blender.org/) 5: `tools/boat/build.sh <scratch folder> powerboat`.
 
 ## Local Development
 
