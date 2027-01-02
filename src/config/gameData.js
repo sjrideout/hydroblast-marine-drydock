@@ -195,7 +195,7 @@ export const NOZZLES = {
 export const NOZZLE_ORDER = ['40', '25', '15', '0', 'turbo', 'soap'];
 
 export const JOB_CATEGORIES = [
-  { id: 'all', label: 'All (16)' },
+  { id: 'all', label: 'All (17)' },
   { id: 'boats', label: 'Boats' },
   { id: 'cars', label: 'Vehicles' },
   { id: 'pavement_houses', label: 'Houses & Pavement' },
@@ -206,6 +206,36 @@ export const JOB_CATEGORIES = [
 export const JOBS = [
   // In order of difficulty. hardness is how tough the crust is, grime how firmly the soft dirt sits, barnacles how hard the shells are.
   // Tuned with tools/clean-times.mjs so the recommended rig takes 2 to 5 minutes and a weaker one much longer.
+  // === The first job: about 30 seconds from where you stand, so a new player finishes something right away ===
+  {
+    id: 'life_ring',
+    category: 'boats',
+    title: 'Harbor Life Ring',
+    subtitle: 'Dockside Rescue Ring · Quick First Wash',
+    payout: 60,
+    difficulty: 'First Job',
+    recommendedPsi: 1800,
+    dirtStyle: 0,
+    hardness: 0.16,
+    grime: 7,
+    barnacles: 0.8,
+    waterlineY: 1.3,
+    modelUrl: './assets/models/lifebuoy/lifebuoy_1k.gltf',
+    targetHeight: 1.3,
+    rackY: 0.72,
+    materialType: 'fiberglass',
+    porosity: 0.2,
+    siltBase: 1.0,
+    crustBase: 0.9,
+    isFirstJob: true, // dirt only where the starting spot can reach it, few shells, no hidden finds, and it ends on Before / After
+    cameraStart: { pos: [0.45, 1.5, 2.7], target: [0, 1.29, 0] },
+    views: [
+      { name: 'Left', pos: [-1.5, 1.5, 2.1], target: [0, 1.32, 0] },
+      { name: 'Close', pos: [0.1, 1.4, 1.75], target: [0, 1.32, 0] },
+      { name: 'Right', pos: [1.6, 1.5, 2.0], target: [0, 1.32, 0] }
+    ],
+    description: 'Fished out of the harbor and hung up to dry. A quick rinse brings back the bright rescue colors.'
+  },
   // === HarborCraft 1800 (the rig you start with) ===
   {
     id: 'center_console_boat',
@@ -594,7 +624,9 @@ export function loadProgress() {
         activeWasherId: parsed.activeWasherId || 'harborcraft_1800',
         ownedUpgrades: Array.isArray(parsed.ownedUpgrades) ? parsed.ownedUpgrades : [],
         completedJobs: Array.isArray(parsed.completedJobs) ? parsed.completedJobs : [],
-        totalEarned: typeof parsed.totalEarned === 'number' ? parsed.totalEarned : 0
+        totalEarned: typeof parsed.totalEarned === 'number' ? parsed.totalEarned : 0,
+        isNew: parsed.isNew === true,
+        guide: typeof parsed.guide === 'number' ? parsed.guide : -1
       };
     }
   } catch (_) {}
@@ -604,7 +636,9 @@ export function loadProgress() {
     activeWasherId: 'harborcraft_1800',
     ownedUpgrades: [],
     completedJobs: [],
-    totalEarned: 0
+    totalEarned: 0,
+    isNew: true, // opens on the first job, until it is finished or another one is started
+    guide: 0 // the next tip to show, or -1 when they are over
   };
 }
 
