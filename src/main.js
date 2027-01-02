@@ -660,6 +660,8 @@ class HydroBlastGame {
 
   openCompare(thenPay = false) {
     this.payAfterCompare = thenPay;
+    // The finish comes while a finger is still spraying, and lifting it must not count as a tap outside the window.
+    this.ui.compareDialog.setAttribute('closedby', thenPay ? 'closerequest' : 'any');
     document.getElementById('btn-compare-continue').hidden = !thenPay;
     this.isSpraying = false;
     if (document.pointerLockElement) document.exitPointerLock();
