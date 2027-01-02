@@ -63,7 +63,15 @@ try {
   const cutOff = await page.evaluate(() => [...document.querySelectorAll('#hud button')]
     .filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth); }).map(b => b.id || b.textContent.trim()));
   check(!cutOff.length, 'every button fits on an upright phone' + (cutOff.length ? ': cut off ' + cutOff : ''));
+  // The iPhone home screen rule makes the page taller, and must not do that in a browser tab.
+  const fits = () => page.evaluate(() => {
+    const canvas = document.querySelector('#canvas-container canvas').getBoundingClientRect();
+    return document.documentElement.scrollHeight === innerHeight && Math.round(canvas.bottom) === innerHeight;
+  });
+  check(await fits(), 'the game exactly fills an upright browser tab');
   await page.setViewportSize(VIEW);
+  await page.waitForTimeout(500);
+  check(await fits(), 'the game exactly fills a sideways browser tab');
 
   // A player who saved a game before the short first job existed keeps it, and opens on the boat.
   await page.evaluate(() => localStorage.setItem('hydroblast_marine_save_v2', JSON.stringify({ money: 777, ownedWashers: ['harborcraft_1800', 'hydromax_2800'], activeWasherId: 'hydromax_2800', ownedUpgrades: [], completedJobs: ['jet_ski'], totalEarned: 1977 })));
