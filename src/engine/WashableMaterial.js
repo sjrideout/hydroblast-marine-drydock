@@ -85,6 +85,36 @@ float wVoronoiFast(vec3 x) {
   }
   return sqrt(md);
 }
+
+// Flat coordinates on whichever side of the world the surface faces most, so the shells keep their shape on every face
+vec2 wFaceCoords(vec3 p, vec3 n) {
+  vec3 a = abs(n);
+  return a.y > max(a.x, a.z) ? p.xz : (a.x > a.z ? p.zy : p.xy);
+}
+
+// And back again: a flat direction on that side as a direction in the world
+vec3 wFaceDir(vec2 d, vec3 n) {
+  vec3 a = abs(n);
+  return a.y > max(a.x, a.z) ? vec3(d.x, 0.0, d.y) : (a.x > a.z ? vec3(0.0, d.y, d.x) : vec3(d, 0.0));
+}
+
+// Nearest shell: xy = way out from its middle, z = a random number that belongs to it
+vec3 wShellCell(vec2 p) {
+  vec2 n = floor(p);
+  vec2 f = fract(p);
+  vec3 best = vec3(0.0);
+  float bestD = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 o = vec2(wHash31(vec3(n + g, 1.7)), wHash31(vec3(n + g, 4.3)));
+      vec2 r = g + o * 0.8 + 0.1 - f;
+      float d = dot(r, r);
+      if (d < bestD) { bestD = d; best = vec3(-r, fract(o.x * 7.3 + o.y * 3.1)); }
+    }
+  }
+  return best;
+}
 `;
 
 export function createWashableMaterial(baseOptions, surface, sharedUniforms) {
@@ -112,7 +142,7 @@ export function createWashableMaterial(baseOptions, surface, sharedUniforms) {
     localUniforms.uCompleteFlash.value = surface.completionFlash;
   };
 
-  mat.customProgramCacheKey = () => `washable_pbr_v2_${surface.dirtStyle}_${Math.round((baseOptions.porosity ?? 0.2) * 10)}`;
+  mat.customProgramCacheKey = () => `washable_pbr_v4_${surface.dirtStyle}_${Math.round((baseOptions.porosity ?? 0.2) * 10)}`;
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, localUniforms);
@@ -141,6 +171,7 @@ export function createWashableMaterial(baseOptions, surface, sharedUniforms) {
         float wDirtTotal = 0.0;
         float soapEdge = 0.0;
         float wCrustHeight = 0.0;
+        vec3 wShellTilt = vec3(0.0);
         float wMicro = 0.5;
 
         if (wSiltRaw > 0.03 || wCrustRaw > 0.03 || wSoap > 0.03) {
@@ -176,12 +207,22 @@ export function createWashableMaterial(baseOptions, surface, sharedUniforms) {
 
           float barnacleMask = 0.0;
           if (wCrustCover > 0.01) {
-            float wBarnacleCell = wVoronoiFast(vWashWorldPos * 22.0);
-            float wBarnacleRing = smoothstep(0.16, 0.34, wBarnacleCell) * (1.0 - smoothstep(0.36, 0.56, wBarnacleCell));
+            // Little cone-shaped shells: ribbed sides, a worn pale rim and a small dark slit on top
+            vec3 wShell = wShellCell(wFaceCoords(vWashWorldPos, vWashWorldNormal) * 19.0);
+            float shellD = length(wShell.xy);
+            float shellTurn = atan(wShell.y, wShell.x + 1e-5) + wShell.z * 40.0;
+            float shellRibs = sin(shellTurn * 11.0);
+            float shellR = mix(0.28, 0.50, wShell.z) * (1.0 + 0.02 * shellRibs + 0.09 * sin(shellTurn * 2.0));
+            float shellRise = 1.0 - smoothstep(shellR * 0.30, shellR, shellD);
+            float slitTurn = wShell.z * 17.0;
+            vec2 slit = mat2(cos(slitTurn), sin(slitTurn), -sin(slitTurn), cos(slitTurn)) * wShell.xy * vec2(1.0, 2.1);
+            float shellMouth = 1.0 - smoothstep(shellR * 0.20, shellR * 0.42, length(slit));
+            float wBarnacleRing = 1.0 - smoothstep(shellR * 0.80, shellR, shellD);
+            float shellGrows = (wShell.z - 0.62) * 0.55; // some spots stay bare, and big shells come first
             float nearWaterline = exp(-pow((vWashWorldPos.y - uWaterlineY) * 4.5, 2.0));
             vec3 algaeDeep = vec3(0.055, 0.135, 0.052);
             vec3 algaeMoss = vec3(0.125, 0.21, 0.075);
-            vec3 barnacleShell = vec3(0.68, 0.66, 0.58);
+            vec3 barnacleShell = mix(vec3(0.20, 0.22, 0.16), vec3(0.56, 0.54, 0.46), shellRise) * (0.94 + 0.06 * shellRibs) * (1.0 - 0.72 * shellMouth);
             vec3 rustTint = vec3(0.32, 0.14, 0.06);
 
             vec3 crustColor = mix(algaeDeep, algaeMoss, wMicro);
@@ -201,19 +242,22 @@ export function createWashableMaterial(baseOptions, surface, sharedUniforms) {
               crustColor = mix(vec3(0.24, 0.17, 0.11), vec3(0.09, 0.09, 0.09), smoothstep(0.45, 0.85, wStreaks));
               barnacleMask = 0.0;
             } else if (uDirtStyle > 0.5 && uDirtStyle < 1.5) {
-              barnacleMask = smoothstep(0.45, 0.85, wMacro + nearWaterline * 0.45) * wBarnacleRing;
+              barnacleMask = smoothstep(0.45, 0.60, wMacro + nearWaterline * 0.30 + shellGrows) * wBarnacleRing;
               crustColor = mix(crustColor, rustTint, smoothstep(0.52, 0.82, wStreaks) * 0.65);
               crustColor = mix(crustColor, barnacleShell, barnacleMask * 0.95);
             } else if (uDirtStyle > 1.5 && uDirtStyle < 2.5) {
-              barnacleMask = smoothstep(0.45, 0.85, wMacro + nearWaterline * 0.45) * wBarnacleRing;
+              barnacleMask = smoothstep(0.45, 0.60, wMacro + nearWaterline * 0.30 + shellGrows) * wBarnacleRing;
               vec3 verdigris = vec3(0.12, 0.29, 0.24);
               crustColor = mix(vec3(0.16, 0.14, 0.10), verdigris, smoothstep(0.42, 0.78, wMacro) * 0.65);
               crustColor = mix(crustColor, barnacleShell, barnacleMask * 0.85);
             } else {
-              barnacleMask = smoothstep(0.45, 0.85, wMacro + nearWaterline * 0.45) * wBarnacleRing;
+              barnacleMask = smoothstep(0.45, 0.60, wMacro + nearWaterline * 0.30 + shellGrows) * wBarnacleRing;
               crustColor = mix(crustColor, barnacleShell, barnacleMask * (0.65 + 0.35 * nearWaterline));
               crustColor = mix(crustColor, rustTint, smoothstep(0.68, 0.92, wStreaks) * 0.35);
             }
+            // The shells' slope is worked out directly, so their edges stay smooth up close
+            wShellTilt = wFaceDir(wShell.xy / max(shellD, 0.02), vWashWorldNormal) *
+              (barnacleMask * wCrustCover * 0.75 * smoothstep(shellR * 0.15, shellR * 0.45, shellD));
             crustColor *= mix(1.0, 0.58, wWet);
             diffuseColor.rgb = mix(diffuseColor.rgb, crustColor, wCrustCover * 0.96);
           }
@@ -226,7 +270,7 @@ export function createWashableMaterial(baseOptions, surface, sharedUniforms) {
             diffuseColor.rgb = mix(diffuseColor.rgb, foamColor, soapEdge * 0.88);
           }
 
-          wCrustHeight = wSiltCover * 0.16 * wMicro + wCrustCover * (0.45 + 0.55 * barnacleMask + 0.25 * wMicro) + soapEdge * 0.18 * (1.0 - soapBubbles);
+          wCrustHeight = wSiltCover * 0.16 * wMicro + wCrustCover * (0.45 + 0.25 * wMicro) + soapEdge * 0.18 * (1.0 - soapBubbles);
         } else if (wWet > 0.01) {
           diffuseColor.rgb *= mix(1.0, 1.0 - uPorosity * 0.52, wWet);
         }
@@ -267,6 +311,8 @@ export function createWashableMaterial(baseOptions, surface, sharedUniforms) {
             vec3 surfGrad = sign(det) * (dHx * r1 + dHy * r2);
             normal = normalize(abs(det) * normal - surfGrad * 0.065);
           }
+          vec3 shellLean = (viewMatrix * vec4(wShellTilt, 0.0)).xyz;
+          normal = normalize(normal + shellLean - normal * dot(normal, shellLean));
         }
         `
       )
