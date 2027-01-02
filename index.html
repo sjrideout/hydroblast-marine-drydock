@@ -198,13 +198,19 @@
 
     <!-- iPhone / Touch Device Controls Overlay (auto-shown on touch screens only) -->
     <div id="touch-controls" aria-label="Touch movement and camera controls">
-      <div class="touch-dpad">
-        <button type="button" class="touch-btn dpad-up" data-move="forward" aria-label="Walk forward">▲</button>
-        <button type="button" class="touch-btn dpad-left" data-move="left" aria-label="Strafe left">◀</button>
-        <button type="button" class="touch-btn dpad-right" data-move="right" aria-label="Strafe right">▶</button>
-        <button type="button" class="touch-btn dpad-down" data-move="back" aria-label="Walk backward">▼</button>
+      <div class="touch-left-pad">
+        <button type="button" class="touch-btn move-chip" id="btn-move-mode" aria-haspopup="dialog" hidden>Move: <b id="move-mode-name">Circle</b></button>
+        <div class="move-stick" id="move-stick" aria-hidden="true"><div class="move-knob" id="move-knob"></div></div>
+        <canvas class="move-map" id="move-map" width="240" height="240" role="img" aria-label="Map of the job. Tap to go there."></canvas>
+        <div class="touch-dpad">
+          <button type="button" class="touch-btn dpad-up" data-move="forward" aria-label="Move closer">▲</button>
+          <button type="button" class="touch-btn dpad-left" data-move="left" aria-label="Move left">◀</button>
+          <button type="button" class="touch-btn dpad-right" data-move="right" aria-label="Move right">▶</button>
+          <button type="button" class="touch-btn dpad-down" data-move="back" aria-label="Move back">▼</button>
+        </div>
       </div>
       <div class="touch-right-pad">
+        <button type="button" class="touch-btn hold-spray" id="btn-hold-spray">Spray</button>
         <button type="button" class="touch-btn touch-mode-btn active" id="btn-touch-mode" aria-label="Toggle Spray or Look touch mode">💦 Spray</button>
         <div class="touch-elev-row">
           <button type="button" class="touch-btn" data-move="up" aria-label="Step up">↑</button>
@@ -348,13 +354,26 @@
           </div>
           <div class="controls-group controls-touch">
             <h3>iPhone &amp; Touch</h3>
-            <div class="ctrl-row"><span>1-Finger Drag (Spray Mode)</span><kbd>Wash Above Finger</kbd></div>
-            <div class="ctrl-row"><span>1-Finger Drag (Look Mode)</span><kbd>Pan &amp; Tilt</kbd></div>
-            <div class="ctrl-row"><span>2-Finger Drag &amp; Pinch</span><kbd>Orbit &amp; Zoom</kbd></div>
-            <div class="ctrl-row"><span>Thumb Pads</span><kbd>Walk · High/Low · Tilt</kbd></div>
+            <div class="ctrl-row"><span>Drag on the job</span><kbd>Wash above your finger</kbd></div>
+            <div class="ctrl-row"><span>Two fingers</span><kbd>Turn and step closer</kbd></div>
+            <div class="ctrl-row"><span>Double tap a spot (Circle and Map)</span><kbd>Go to it, or back out</kbd></div>
+            <div class="ctrl-row"><span>Move button, bottom left</span><kbd>Other ways to move</kbd></div>
           </div>
         </div>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Ways to get around, touch screens only -->
+  <dialog id="move-dialog" closedby="any" aria-labelledby="move-title">
+    <div class="modal-shell">
+      <header class="modal-header">
+        <h1 id="move-title">How do you want to move?</h1>
+        <form method="dialog">
+          <button type="submit" class="modal-close" aria-label="Close">✕</button>
+        </form>
+      </header>
+      <div class="modal-body move-list" id="move-list"></div>
     </div>
   </dialog>
 
