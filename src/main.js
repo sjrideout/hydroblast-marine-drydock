@@ -11,6 +11,7 @@ import { DryDockEnvironment, LIGHTING_PRESETS } from './engine/Environment.js';
 import { LanceRig } from './engine/LanceRig.js';
 import { JobManager } from './engine/JobManager.js';
 import { CameraRig } from './engine/CameraRig.js';
+import { TouchMoves, MOVE_MODES, loadMoveMode, saveMoveMode } from './engine/TouchMoves.js';
 import { AudioEngine } from './engine/AudioEngine.js';
 import { DebugHUD } from './engine/DebugHUD.js';
 import { LensDroplets } from './engine/LensDroplets.js';
@@ -89,6 +90,7 @@ class HydroBlastGame {
     this._initDialogFallbacks();
     this._initUI();
     this._bindInputs();
+    this._initMoveModes();
 
     this.loadJobByIndex(0).then(() => {
       this._startGuide();
@@ -247,7 +249,8 @@ class HydroBlastGame {
       completeTitle: document.getElementById('complete-title'),
       completeDesc: document.getElementById('complete-desc'),
       completePayout: document.getElementById('complete-payout'),
-      controlsDialog: document.getElementById('controls-dialog')
+      controlsDialog: document.getElementById('controls-dialog'),
+      moveDialog: document.getElementById('move-dialog')
     };
 
     document.getElementById('btn-shop').addEventListener('click', () => this.openShop());
@@ -326,7 +329,7 @@ class HydroBlastGame {
       }
     };
 
-    for (const d of [this.ui.shopDialog, this.ui.jobsDialog, this.ui.compareDialog, this.ui.completeDialog, this.ui.controlsDialog]) {
+    for (const d of [this.ui.shopDialog, this.ui.jobsDialog, this.ui.compareDialog, this.ui.completeDialog, this.ui.controlsDialog, this.ui.moveDialog]) {
       if (!d) continue;
       d.addEventListener('close', () => {
         d.returnValue = '';
@@ -339,6 +342,52 @@ class HydroBlastGame {
     this._renderBankAndRig();
     this._renderNozzleRack();
     this._updateReticleShape();
+  }
+
+  /** Touch screens have several ways to get around. The button above the left thumb switches between them. */
+  _initMoveModes() {
+    if (!TOUCH) return;
+    const $ = (id) => document.getElementById(id);
+    this.moves = new TouchMoves(
+      this.cameraRig,
+      { stick: $('move-stick'), knob: $('move-knob'), map: $('move-map'), sprayBtn: $('btn-hold-spray') },
+      (x, y) => this._jobAt(x, y)
+    );
+    const list = $('move-list');
+    for (const m of MOVE_MODES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'move-option';
+      btn.dataset.mode = m.id;
+      btn.innerHTML = `<strong>${m.name}</strong><span>${m.how}</span>`;
+      btn.addEventListener('click', () => {
+        this._setMoveMode(m.id);
+        this.ui.moveDialog.close();
+      });
+      list.appendChild(btn);
+    }
+    $('btn-move-mode').hidden = false;
+    $('btn-move-mode').addEventListener('click', () => {
+      this.moves.release();
+      this.ui.moveDialog.showModal();
+    });
+    this._setMoveMode(loadMoveMode());
+  }
+
+  _setMoveMode(id) {
+    saveMoveMode(id);
+    if (this.cameraRig.touchMode === 'look') document.getElementById('btn-touch-mode').click(); // only the arrows have a Look switch
+    this.moves.setMode(id);
+    document.body.dataset.move = id;
+    document.getElementById('move-mode-name').textContent = MOVE_MODES.find((m) => m.id === id).name;
+    for (const b of document.querySelectorAll('.move-option')) b.setAttribute('aria-pressed', String(b.dataset.mode === id));
+  }
+
+  /** What part of the job is at a place on the screen, if any. */
+  _jobAt(x, y) {
+    this.raycaster.setFromCamera(_screen.set(x, y), this.camera);
+    const hit = this.raycaster.intersectObjects(this.jobManager.raycastTargets, false)[0];
+    return hit && { point: hit.point, normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld) };
   }
 
   _startGuide() {
@@ -371,6 +420,7 @@ class HydroBlastGame {
     this.farUntil = 0;
     const spot = this.farSpot;
     if (!spot) return;
+    if (this.moves?.onPath) return this.moves.stepCloser(spot);
     const away = this.camera.position.clone().sub(spot);
     const pos = spot.clone().add(away.setLength(Math.min(away.length(), this.maxRange * 0.7)));
     pos.y = Math.max(pos.y, 0.6);
@@ -563,6 +613,7 @@ class HydroBlastGame {
       this.ui.jobsDialog.open ||
       this.ui.compareDialog.open ||
       this.ui.completeDialog.open ||
+      this.ui.moveDialog.open ||
       Boolean(this.ui.controlsDialog?.open)
     );
   }
@@ -595,6 +646,11 @@ class HydroBlastGame {
 
   cycleQuickView() {
     this._guideDone('view');
+    if (this.moves?.onPath) {
+      this.moves.nextSide();
+      this.audio.playNozzleClick();
+      return;
+    }
     const job = JOBS[this.currentJobIndex];
     const baseDist = Math.hypot(job.cameraStart.pos[0], job.cameraStart.pos[2]) * 0.92;
     const targetY = job.cameraStart.target[1];
@@ -772,6 +828,10 @@ class HydroBlastGame {
       this.waterSystem.resetSlipwayWetness();
       this.lensDroplets.clear();
       this.cameraRig.setPose(job.cameraStart.pos, job.cameraStart.target);
+      if (this.moves) {
+        this.moves.range = this.activeWasher.range + (this.hasExtension ? 2.2 : 0);
+        this.moves.setJob(job, this.jobManager.raycastTargets);
+      }
       this.ui.jobTitle.textContent = job.title;
       this.ui.jobSubtitle.textContent = job.subtitle;
       this._renderPartsChecklist();
@@ -1158,6 +1218,7 @@ class HydroBlastGame {
     const nozzle = this.activeNozzle;
     const maxRange = washer.range + (this.hasExtension ? 2.2 : 0);
     this.maxRange = maxRange;
+    if (this.moves) this.moves.range = maxRange;
 
     const aimPoint = primaryHit
       ? primaryHit.point
@@ -1369,6 +1430,7 @@ class HydroBlastGame {
   }
 }
 
+const _screen = new THREE.Vector2();
 const _aimFallback = new THREE.Vector3();
 const _nozzlePos = new THREE.Vector3();
 const _sprayDir = new THREE.Vector3();

@@ -13,12 +13,19 @@ A hyperrealistic Three.js WebGL2 power-washing simulator built for desktop brows
   - Real-time concrete slipway puddle accumulation & expanding water ripples
 - **FPS Profiler & Time-Scale Mode (`src/engine/DebugHUD.js`)**: Live FPS, 1% low, frame-time sparkline, draw calls, triangles, active water droplets/mist counts, plus `0×` freeze-frame, `0.1×` bullet-time slow-mo, and up to `5×` fast-forward simulation speed while keeping camera motion realtime. It is off for players: open the game with `?debug`, or tap the washer name in the ☰ menu seven times, to turn it on or off. While it is on, `P` hides the panel and `[` `]` `\` change the speed.
 - **Progression & Upgrades**: Sixteen jobs in order of difficulty. Earn money to unlock stronger washers (1,800 → 5,200 PSI), narrow chisel & pinpoint nozzles (`40°`, `25°`, `15°`, `0°`), Rotary Turbo Nozzle, Marine Bio-Foam Cannon, and High-Flow Carbon Lance.
-- **iPhone Web App Ready**: Full touch controls (1-finger aim & wash, 2-finger orbit & pinch zoom, virtual D-pad & Up/Low controls), safe-area insets, and iOS PWA manifest/icons.
+- **iPhone Web App Ready**: Full touch controls (1-finger aim & wash, 2-finger orbit & pinch zoom, four ways to move around), safe-area insets, and iOS PWA manifest/icons.
 
 ## Controls
 
 - **Desktop**: `Left-Click` Spray · `Right-Drag` / `Q E` Look · `WASD` Walk · `Space` / `C` Up / Crouch · `1–6` Nozzles · `R` Rotate Fan · `Tab` Scan Dirt · `B` Shop · `J` Jobs · `F` FPS Pointer Lock
-- **iPhone / Touch**: 1-finger drag washes just above your finger, so you can see the spot · 2-finger drag orbits & pinch zooms · Tap **💦 Spray / 👁 Look** to switch 1-finger mode · Use on-screen D-pad & `↑ Up` / `↓ Low` to walk around the hull.
+- **iPhone / Touch**: drag on the job to wash just above your finger · the **Move** button above your left thumb switches between four ways to get around, and the choice is remembered:
+  - **Circle** (the default): you always face the job. The arrows go around it, closer and back, and `↑` `↓` go higher and lower. Dragging beside the job also goes around it. Spray held near the edge of the screen pulls the view along. From high up, `▲` leans in over the deck.
+  - **Map**: tap or drag on a small map of the job to go there. Two fingers turn your head.
+  - **Stick**: the left thumb walks, the right thumb looks around, and holding Spray while dragging aims. You slide along the job instead of walking into it.
+  - **Arrows**: the first version, an arrow pad that walks and a Spray / Look switch.
+  - In Circle and Map, double tap a spot to stand right in front of it, and again to back out.
+
+The ways to move live in `src/engine/TouchMoves.js`. Circle and Map keep the camera on an outline drawn around each job's shape, so a new job needs no setup.
 
 A new player gets three short tips on their first job (spray, Scan, View). To see them again, clear the site's saved data. Spraying from too far shows a "Step closer" button that walks you into range.
 
